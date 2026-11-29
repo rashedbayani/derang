@@ -83,7 +83,7 @@
               <input id="verification-otp" name="otp" required inputmode="numeric" dir="ltr" maxlength="10" autocomplete="one-time-code">
             }
           }
-          <button class="primary" [disabled]="busy() || emailEnabled() === null || (emailEnabled() && !sentEmail())">
+          <button class="primary" [disabled]="busy() || emailEnabled() === null || (emailEnabled() === true && !sentEmail())">
             {{ emailMode() === 'link' ? 'ثبت ایمیل بازیابی' : emailMode() === 'recover' ? 'گرفتن کلید جدید' : 'ثبت درخواست عضویت' }}
           </button>
           @if (emailEnabled() && emailMode() === 'register') {
