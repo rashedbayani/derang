@@ -1,28 +1,44 @@
+<svg aria-hidden="true" width="0" height="0" style="position:absolute"><defs><symbol id="icon-back" viewBox="0 0 24 24"><path d="M13 4l8 8-8 8v-5H3V9h10V4Z"/></symbol><symbol id="icon-home" viewBox="0 0 24 24"><path d="m12 2 10 8-2 2-2-2v10h-5v-6h-2v6H6V10l-2 2-2-2L12 2Z"/></symbol><symbol id="icon-plus" viewBox="0 0 24 24"><path d="M10 3h4v7h7v4h-7v7h-4v-7H3v-4h7V3Z"/></symbol><symbol id="icon-join" viewBox="0 0 24 24"><path d="M13 3h8v18h-8v-3h5V6h-5V3ZM3 10h8V6l6 6-6 6v-4H3v-4Z"/></symbol><symbol id="icon-check" viewBox="0 0 24 24"><path d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20Zm-1 15-4-4 2-2 2 2 4-5 2 2-6 7Z"/></symbol></defs></svg>
+<a class="skip-link" href="#main-content" (click)="$event.preventDefault(); focusMain()">پرش به محتوای اصلی</a>
 <header class="site-header">
   <div class="container header-inner">
-    <div class="brand">درنگ</div>
+    <div class="brand"><span class="brand-mark" aria-hidden="true"></span>درنگ</div>
     @switch (view()) {
       @case ('welcome') { }
       @case ('dashboard') { <button class="quiet" [disabled]="busy()" (click)="signOutAccount()">خروج</button> }
       @case ('entry') { <button class="quiet" [disabled]="busy()" (click)="inAccount ? refreshDashboard() : show('welcome')">{{ inAccount ? 'میز کار من' : 'صفحهٔ اصلی' }}</button> }
-      @case ('owner-login') { <button class="quiet" [disabled]="busy()" (click)="show('entry')">بازگشت به ورود با کلید</button> }
-      @case ('register') { <button class="quiet" [disabled]="busy()" (click)="leaveRegistration()">بازگشت</button> }
-      @case ('create') { <button class="quiet" [disabled]="busy()" (click)="backToDashboard()">بازگشت به میز کار</button> }
+      @case ('owner-login') { <button class="quiet" [disabled]="busy()" (click)="show('entry')"><svg class="icon" aria-hidden="true"><use href="#icon-back"></use></svg>بازگشت به ورود با کلید</button> }
+      @case ('register') { <button class="quiet" [disabled]="busy()" (click)="leaveRegistration()"><svg class="icon" aria-hidden="true"><use href="#icon-back"></use></svg>بازگشت</button> }
+      @case ('create') { <button class="quiet" [disabled]="busy()" (click)="backToDashboard()"><svg class="icon" aria-hidden="true"><use href="#icon-back"></use></svg>بازگشت به میز کار</button> }
       @default {
         @if (inAccount) {
-          <button class="quiet" [disabled]="busy()" (click)="backToDashboard()">بازگشت به میز کار</button>
+          <button class="quiet" [disabled]="busy()" (click)="backToDashboard()"><svg class="icon" aria-hidden="true"><use href="#icon-back"></use></svg>بازگشت به میز کار</button>
         } @else {
-          <button class="quiet" [disabled]="busy()" (click)="logout(view() === 'manage' ? 'owner-login' : 'entry')">بازگشت به ورود با کلید</button>
+          <button class="quiet" [disabled]="busy()" (click)="logout(view() === 'manage' ? 'owner-login' : 'entry')"><svg class="icon" aria-hidden="true"><use href="#icon-back"></use></svg>بازگشت به ورود با کلید</button>
         }
       }
     }
   </div>
 </header>
-<main class="container" [attr.aria-busy]="busy()">
+<div class="container app-layout" [class.has-nav]="showAccountNavigation()">
+  @if (showAccountNavigation()) {
+    <nav class="app-nav" aria-label="ناوبری میز کار">
+      <button class="quiet" [attr.aria-current]="view() === 'dashboard' ? 'page' : null" [disabled]="busy()" (click)="backToDashboard()"><svg class="icon" aria-hidden="true"><use href="#icon-home"></use></svg>میز کار</button>
+      <button class="quiet" [attr.aria-current]="view() === 'create' ? 'page' : null" [disabled]="busy()" (click)="openCreate()"><svg class="icon" aria-hidden="true"><use href="#icon-plus"></use></svg>گروه تازه</button>
+      <button class="quiet" [disabled]="busy()" (click)="focusJoin()"><svg class="icon" aria-hidden="true"><use href="#icon-join"></use></svg>پیوستن به گروه</button>
+    </nav>
+  }
+  <main class="app-content" id="main-content" tabindex="-1" [attr.aria-busy]="busy()">
   @if (error()) { <div class="feedback error" role="alert">{{ error() }}</div> }
-  @if (notice()) { <div class="feedback" role="status">{{ notice() }}</div> }
+  @if (notice()) { <div class="feedback success" role="status"><svg class="icon" aria-hidden="true"><use href="#icon-check"></use></svg>{{ notice() }}</div> }
 
-  @if (view() === 'welcome') {
+  @if (busy() && view() === 'welcome') {
+    <div class="auth-layout" role="status" aria-label="در حال آماده‌سازی صفحه">
+      <div class="skeleton" aria-hidden="true"><span></span><span></span><span></span></div>
+      <div class="auth-art" aria-hidden="true"><img class="organic-art" src="design/conversation.svg" alt="" decoding="async"></div>
+    </div>
+  } @else if (view() === 'welcome') {
+    <div class="auth-layout">
     <section class="welcome">
       <h1>{{ invitedGroup ? 'دعوت به یک گروه' : 'خودت را از نگاه دوستات ببین' }}</h1>
       @if (invitedGroup) { <p class="muted">با گوگل وارد شو تا درخواست عضویت بدی.</p> }
@@ -32,35 +48,46 @@
       </div>
       @if (configured() === false) { <p class="feedback">اتصال سرور هنوز تنظیم نشده است.</p> }
     </section>
+      <div class="auth-art" aria-hidden="true"><img class="organic-art" src="design/conversation.svg" alt="" aria-hidden="true" decoding="async"></div>
+    </div>
   }
 
   @if (view() === 'dashboard') {
     @if (dashboard(); as page) {
-      <section class="page-heading">
+      <div class="bento dashboard-bento">
+      <section class="panel feature-card dashboard-feature bento-main">
+        <div>
         <h1>{{ page.name ? 'سلام ' + page.name : 'میز کار من' }}</h1>
         <div class="actions">
-          <button class="primary" [disabled]="busy()" (click)="openCreate()">ساخت گروه تازه</button>
+          <button class="primary" [disabled]="busy()" (click)="openCreate()"><svg class="icon" aria-hidden="true"><use href="#icon-plus"></use></svg>ساخت گروه تازه</button>
           <button class="quiet" [disabled]="busy()" (click)="refreshDashboard()">به‌روزرسانی گروه‌ها</button>
         </div>
+        </div>
+        <img class="organic-art" src="design/conversation.svg" alt="" aria-hidden="true" decoding="async">
       </section>
-      <section class="panel questionnaire">
+      <section class="panel dashboard-stats bento-side" aria-label="خلاصهٔ فعالیت">
+        <p class="stat"><strong>{{ format.format(page.groups.length) }}</strong> گروه</p>
+        <p class="stat"><strong>{{ format.format(receivedFeedback(page)) }}</strong> بازخورد در گزارش‌ها</p>
+      </section>
+      <section class="panel dashboard-join bento-side">
         <h2>پیوستن به گروه</h2>
         <form (submit)="joinFromDashboard($event)">
           <label for="dashboard-group-key">کلید گروه</label>
           <input id="dashboard-group-key" name="groupKey" dir="ltr" class="code" required maxlength="80" [value]="invitedGroup">
           <label for="dashboard-name">نامی که دوستانت با آن تو را می‌شناسند</label>
           <input id="dashboard-name" name="name" required maxlength="80" [value]="page.name" autocomplete="name">
-          <button class="primary" [disabled]="busy()">درخواست عضویت</button>
+          <button class="secondary" [disabled]="busy()">درخواست عضویت</button>
         </form>
       </section>
-      <section class="page-heading"><h2>گروه‌های من</h2></section>
-      <div class="group-list">
+      <section class="panel bento-main">
+        <h2>گروه‌های من</h2>
+        <div class="group-list">
         @for (g of page.groups; track g.id) {
           <section class="panel report">
-            <h2>{{ g.name }}</h2>
+            <h3>{{ g.name }}</h3>
             <p class="muted">{{ g.open ? 'دوره باز است' : 'دوره به پایان رسیده' }} · {{ dates.format(g.deadline) }}</p>
-            @if (g.membership === 'pending') { <p>درخواست عضویت در انتظار تأیید است.</p> }
-            @if (g.membership === 'declined') { <p>درخواست عضویت رد شده است.</p> }
+            @if (g.membership === 'pending') { <p class="status pending">در انتظار تأیید</p> }
+            @if (g.membership === 'declined') { <p class="status declined">درخواست رد شده</p> }
             @if (g.feedbackCount !== null) { <p>{{ format.format(g.feedbackCount) }} بازخورد دریافتی</p> }
             <div class="actions">
               @if (g.owner) { <button class="quiet" [disabled]="busy()" (click)="openAccountGroup(g.id,'owner')">مدیریت گروه</button> }
@@ -69,13 +96,20 @@
               }
             </div>
           </section>
-        } @empty { <p class="muted">هنوز گروهی در میز کارت نیست.</p> }
+        } @empty {
+          <div class="empty-state"><img class="organic-art" src="design/conversation.svg" alt="" aria-hidden="true" decoding="async"><p>هنوز گروهی در میز کارت نیست. یه گروه بساز یا با کلید به جمع دوست‌هات بپیوند.</p></div>
+        }
+        </div>
+        <div class="actions"><button class="text-button" [disabled]="busy()" (click)="show('entry')">دسترسی به گروه‌های قبلی با کلید</button></div>
+      </section>
       </div>
-      <div class="actions"><button class="quiet" [disabled]="busy()" (click)="show('entry')">دسترسی به گروه‌های قبلی با کلید</button></div>
+    } @else if (busy()) {
+      <div class="skeleton" aria-hidden="true"><span></span><span></span><span></span></div>
     }
   }
 
   @if (view() === 'entry' || view() === 'owner-login') {
+    <div class="auth-layout">
     <section class="entry-form">
         @if (view() === 'entry') {
           <h1>ورود به گروه</h1>
@@ -103,10 +137,12 @@
         }
         @if (configured() === false) { <p class="feedback">اتصال سرور هنوز تنظیم نشده است.</p> }
     </section>
+      <div class="auth-art" aria-hidden="true"><img class="organic-art" src="design/conversation.svg" alt="" aria-hidden="true" decoding="async"></div>
+    </div>
   }
 
   @if (view() === 'register') {
-    <section class="panel questionnaire">
+    <section class="panel questionnaire feature-card">
       <h1>{{ identityMode() === 'link' ? 'اتصال حساب گوگل برای بازیابی' : identityMode() === 'recover' ? 'دریافت کلید جدید' : 'پیوستن به گروه' }}</h1>
       @if (registered()) {
         <p>{{ identityMode() === 'recover' ? 'کلید قبلی باطل شد. از این به بعد با کلید جدید وارد شو.' : 'درخواستت ثبت شد. پس از تأیید سازندهٔ گروه، با این دو کلید وارد شو.' }}</p>
@@ -148,14 +184,15 @@
         @else { <p>دوره به پایان رسیده است.</p><button class="primary" [disabled]="busy()" (click)="openReport()">مشاهدهٔ گزارش من</button> }
       </section>
       @if (g.open) {
+        <p class="status">{{ format.format(pendingReviews(g)) }} بازخورد باقی‌مونده</p>
         <div class="friends">
           @for (friend of g.friends; track friend.id) {
             <article class="panel friend"><span class="avatar" aria-hidden="true">{{ friend.name.charAt(0) }}</span>
-              <h2>{{ friend.name }}</h2>
+              <h3>{{ friend.name }}</h3>
               @if (friend.done) { <span class="status">ثبت شد</span> }
               @else { <button class="quiet" [disabled]="busy()" (click)="startReview(friend.id)">شروع بازخورد</button> }
             </article>
-          } @empty { <p class="muted">هنوز دوست دیگری در این گروه ثبت نشده است.</p> }
+          } @empty { <div class="empty-state"><img class="organic-art" src="design/conversation.svg" alt="" aria-hidden="true" decoding="async"><p>هنوز دوست دیگه‌ای در این گروه نیست.</p></div> }
         </div>
         @if (g.canChangeConsent) {
           <details class="panel settings"><summary>بخش‌های اختیاری بازخورد برای من</summary>
@@ -173,26 +210,46 @@
 
   @if (view() === 'review') {
     @if (form(); as review) {
-      <button class="quiet" [disabled]="busy()" (click)="backToGroup()">بازگشت به گروه</button>
+      <div class="review-shell">
+      <button class="quiet" [disabled]="busy()" (click)="backToGroup()"><svg class="icon" aria-hidden="true"><use href="#icon-back"></use></svg>بازگشت به گروه</button>
       <section class="page-heading">
         <h1 id="review-title" tabindex="-1">بازخورد برای {{ review.name }}</h1>
         <p>به تجربهٔ مستقیم خودت فکر کن. برای برداشت اول، اولین برخورد را به یاد بیاور و برای بقیهٔ سؤال‌ها، شش ماه اخیر را در نظر بگیر.</p>
-        <progress aria-label="پیشرفت پرسش‌نامه" [value]="step()+1" [max]="review.categories.length + (review.text ? 1 : 0)"></progress>
+        @let totalSteps = review.categories.length + (review.text ? 1 : 0);
+        <div class="review-progress" role="progressbar" aria-label="مرحلهٔ پرسش‌نامه" aria-valuemin="1" [attr.aria-valuemax]="totalSteps" [attr.aria-valuenow]="step()+1" [attr.aria-valuetext]="'مرحلهٔ ' + format.format(step()+1) + ' از ' + format.format(totalSteps)">
+          <small>مرحلهٔ {{ format.format(step()+1) }} از {{ format.format(totalSteps) }}</small>
+          <div class="segments" aria-hidden="true">
+            @for (item of review.categories; track item.id; let i = $index) { <span [class.filled]="i <= step()"></span> }
+            @if (review.text) { <span [class.filled]="step() === review.categories.length"></span> }
+          </div>
+        </div>
       </section>
       @if (review.categories[step()]; as category) {
         <section class="panel questionnaire">
           <h2>{{ category.title }}</h2>
           @for (q of category.items; track q.id) {
-            <fieldset>
-              <legend>{{ q.prompt.replaceAll('{نام}', review.name) }}</legend>
-              <div class="scale">
-                @for (label of labels[q.scale]; track label; let i = $index) {
-                  <label><input type="radio" [name]="q.id" [checked]="answers()[q.id] === i+1" (change)="rate(q.id, i+1)">
-                  <span><strong>{{ format.format(i+1) }}</strong>{{ label }}</span></label>
-                }
-              </div>
-              <label class="skip"><input type="radio" [name]="q.id" [checked]="answers()[q.id] === 0" (change)="rate(q.id, 0)"> نمی‌توانم نظر بدهم</label>
-            </fieldset>
+            @let selection = answers()[q.id];
+            <div class="question">
+              <fieldset>
+                <legend [id]="'question-' + q.id">{{ q.prompt.replaceAll('{نام}', review.name) }}</legend>
+                <div class="rating-value">
+                  <small>امتیاز تو</small>
+                  <output [attr.for]="'rating-' + q.id">
+                    {{ selection ? format.format(selection) + ' از ۵ · ' + labels[q.scale][selection-1] : 'انتخاب نشده' }}
+                  </output>
+                </div>
+                <div class="slider" [attr.data-unanswered]="!selection" [style.--fill]="((selection || 1) - 1)*25 + '%'">
+                  <span class="slider-track" aria-hidden="true"></span>
+                  <input #slider type="range" min="1" max="5" step="1" [id]="'rating-' + q.id" [value]="selection || 1"
+                    [disabled]="busy()" [attr.aria-labelledby]="'question-' + q.id"
+                    [attr.aria-valuetext]="selection ? format.format(selection) + ' از ۵ · ' + labels[q.scale][selection-1] : 'هنوز انتخاب نشده'"
+                    (input)="rate(q.id, slider.valueAsNumber)" (pointerup)="rate(q.id, slider.valueAsNumber)"
+                    (keydown.enter)="rate(q.id, slider.valueAsNumber)" (keydown.space)="$event.preventDefault(); rate(q.id, slider.valueAsNumber)">
+                </div>
+                <div class="scale-endpoints"><small>{{ labels[q.scale][0] }}</small><small>{{ labels[q.scale][4] }}</small></div>
+                <label class="skip"><input type="checkbox" [checked]="selection === 0" [disabled]="busy()" (change)="skipRating(q.id)"> نمی‌تونم نظر بدم</label>
+              </fieldset>
+            </div>
           }
         </section>
       } @else {
@@ -213,15 +270,17 @@
           <button class="primary" [disabled]="busy()" (click)="submitReview()">ثبت نهایی بازخورد</button>
         }
       </div>
+      </div>
     }
   }
 
   @if (view() === 'report') {
     @if (report(); as result) {
-      <button class="quiet" [disabled]="busy()" (click)="backToGroup()">بازگشت به گروه</button>
+      <button class="quiet" [disabled]="busy()" (click)="backToGroup()"><svg class="icon" aria-hidden="true"><use href="#icon-back"></use></svg>بازگشت به گروه</button>
       <section class="page-heading"><h1>گزارش {{ result.name }}</h1><p>برداشت دوستانت از تجربه‌هایی که با هم داشته‌اید.</p></section>
+      <div class="bento">
       @if (result.analysis || result.analysisAvailable) {
-        <section class="report-summary">
+        <section class="report-summary feature-card bento-main">
           <h2>جمع‌بندی بازخوردها با هوش مصنوعی</h2>
           @if (result.analysis) {
             <p style="white-space: pre-line">{{ result.analysis }}</p>
@@ -233,9 +292,13 @@
           }
         </section>
       }
-      <div class="feedback-report">
+      <section class="panel" [class.bento-side]="result.analysis || result.analysisAvailable" [class.bento-full]="!result.analysis && !result.analysisAvailable">
+        <h2>نتیجه‌های قابل نمایش</h2>
+        <p class="stat"><strong>{{ format.format(visibleResults(result)) }}</strong> پرسش</p>
+        @if (!visibleResults(result)) { <div class="empty-state"><img class="organic-art" src="design/conversation.svg" alt="" aria-hidden="true" decoding="async"><p>هنوز برای نمایش امتیازها پاسخ کافی ثبت نشده.</p></div> }
+      </section>
         @for (category of result.report; track category.id) {
-          <section class="report-section"><h2>{{ category.title }}</h2>
+          <section class="report-section bento-half"><h2>{{ category.title }}</h2>
             @for (q of category.items; track q.id) {
               <div class="result">
                 <div class="result-heading">
@@ -251,12 +314,12 @@
           </section>
         }
         @if (result.comments['appreciation'].length) {
-          <section class="report-section"><h2>رفتارهایی که دوستانت از آن‌ها قدردانی می‌کنند</h2>
+          <section class="report-section bento-half"><h2>رفتارهایی که دوستانت از آن‌ها قدردانی می‌کنند</h2>
             @for (comment of result.comments['appreciation']; track $index) { <blockquote>{{ comment }}</blockquote> }
           </section>
         }
         @if (result.comments['change'].length) {
-          <section class="report-section"><h2>پیشنهادهای دوستانت</h2>
+          <section class="report-section bento-half"><h2>پیشنهادهای دوستانت</h2>
             @for (comment of result.comments['change']; track $index) { <blockquote>{{ comment }}</blockquote> }
           </section>
         }
@@ -265,7 +328,7 @@
   }
 
   @if (view() === 'create') {
-    <section class="page-heading"><h1>ساخت گروه تازه</h1></section>
+    <section class="page-heading panel feature-card dashboard-feature"><div><h1>ساخت گروه تازه</h1></div><img class="organic-art" src="design/conversation.svg" alt="" aria-hidden="true" decoding="async"></section>
     <section class="panel questionnaire">
       <form (submit)="createGroup($event)">
         <label for="group-name">نام گروه</label>
@@ -283,7 +346,7 @@
   }
 
   @if (view() === 'manage') {
-    <section class="panel invite">
+    <section class="panel invite feature-card">
       <h2>کلید گروه</h2>
       <p>این کلید را با اعضای همین گروه به اشتراک بگذار.</p>
       <code dir="ltr">{{ groupKey() }}</code>
@@ -299,20 +362,20 @@
       <section class="panel report">
         <h2>{{ g.name }}</h2>
         <p class="muted">{{ g.open ? 'باز' : 'پایان‌یافته' }} · {{ dates.format(g.deadline) }}</p>
-        <ul>
+        <ul class="member-list">
           @for (person of g.members; track person.id) {
-            <li>{{ person.name }}
+            <li><strong>{{ person.name }}</strong>
               <small class="muted">· {{ person.joinedAt ? dates.format(person.joinedAt) : 'تاریخ ثبت نشده' }}</small>
               @if (person.declined) {
-                <span class="muted">· رد شده</span>
+                <span class="status declined">رد شده</span>
               } @else if (!person.approved) {
-                <span class="muted">· در انتظار تأیید</span>
+                <span class="status pending">در انتظار تأیید</span>
                 @if (g.open) {
                   <button class="quiet" [disabled]="busy()" (click)="decideMembership(person.id, 'approve')">تأیید عضویت</button>
                   <button class="quiet" [disabled]="busy()" (click)="decideMembership(person.id, 'decline')">رد درخواست</button>
                 }
               }
-              <button class="quiet" [disabled]="busy()" (click)="decideMembership(person.id, 'remove')">حذف از گروه</button>
+              <button class="quiet danger" [disabled]="busy()" (click)="decideMembership(person.id, 'remove')">حذف از گروه</button>
             </li>
           } @empty { <li>هنوز کسی ثبت‌نام نکرده است.</li> }
         </ul>
@@ -328,5 +391,6 @@
       <button class="quiet" [disabled]="busy()" (click)="refreshManage()">بارگذاری گروه</button>
     }
   }
-</main>
+  </main>
+</div>
 <footer class="container footer">درنگ · بازخورد دوستانه</footer>

@@ -306,6 +306,29 @@ class App {
     this.change = '';
     this.show('review');
   }
+  skipRating(id: string) {
+    this.answers.update(answers => {
+      const next = {...answers};
+      if (next[id] === 0) delete next[id];
+      else next[id] = 0;
+      return next;
+    });
+  }
+  showAccountNavigation() {
+    return this.inAccount && ['dashboard','create','group','manage','report'].includes(this.view());
+  }
+  focusMain() { document.getElementById('main-content')?.focus(); }
+  focusJoin() {
+    void this.task(async () => {
+      if (this.view() !== 'dashboard') await this.openDashboard();
+      requestAnimationFrame(() => document.getElementById('dashboard-group-key')?.focus());
+    });
+  }
+  pendingReviews(group: GroupPage) { return group.friends.filter(friend => !friend.done).length; }
+  receivedFeedback(page: Dashboard) { return page.groups.reduce((sum, group) => sum + (group.feedbackCount ?? 0), 0); }
+  visibleResults(report: Report) {
+    return report.report.reduce((sum, category) => sum + category.items.filter(item => item.score !== null).length, 0);
+  }
   rate(id: string, score: number) { this.answers.update(answers => ({...answers, [id]: score})); }
   move(step: number) { this.step.set(step); document.getElementById('review-title')?.focus(); }
   submitReview() {
@@ -313,7 +336,7 @@ class App {
       const answers = Object.fromEntries(Object.entries(this.answers()).filter(([,score]) => score > 0));
       await this.request('/review/' + this.target, {answers, appreciation:this.appreciation, change:this.change});
       await this.openGroup();
-      this.notice.set('بازخوردت ثبت شد.');
+      this.notice.set('بازخوردت ثبت شد. ممنون که برای دوستت وقت گذاشتی.');
     });
   }
   openReport() { void this.task(() => this.loadReport()); }
