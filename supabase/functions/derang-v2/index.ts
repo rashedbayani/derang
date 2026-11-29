@@ -2,7 +2,7 @@ import categories from "./questions.json" with { type: "json" };
 
 const url = Deno.env.get("SUPABASE_URL")!;
 const secret = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
-const emailEnabled = Deno.env.get("DERANG_EMAIL_AUTH") === "true";
+const googleEnabled = true;
 const authKey = Deno.env.get("SUPABASE_ANON_KEY")!;
 const origin = "https://rashedbayani.github.io";
 const core = categories.slice(0,5).map(c => c.id);
@@ -139,18 +139,19 @@ Deno.serve(async req => {
         {groupHash:await hash(groupKey),keyHash:await hash(key)});
       return result.status ? reject(result.message,result.status) : send({token:freshToken});
     }
-    if (get && path === "/membership-config") return send({emailEnabled});
-    if (post && path === "/membership-email") {
-      if (!emailEnabled) return reject("تأیید ایمیل هنوز فعال نشده است.",503);
-      const email = clean(body.email,254).toLowerCase();
-      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return reject("ایمیل معتبر وارد کن.",400);
-      const response = await fetch(url+"/auth/v1/otp", {
+    if (get && path === "/membership-config") return send({googleEnabled});
+    if (post && path === "/membership-google-session") {
+      const code = clean(body.code,512);
+      const verifier = clean(body.verifier,128);
+      if (!code || !/^[a-f0-9]{64}$/.test(verifier)) return reject("درخواست ورود معتبر نیست.",400);
+      const response = await fetch(url+"/auth/v1/token?grant_type=pkce", {
         method:"POST",headers:{apikey:authKey,"Content-Type":"application/json"},
-        body:JSON.stringify({email,create_user:true}),signal:AbortSignal.timeout(12000)
+        body:JSON.stringify({auth_code:code,code_verifier:verifier}),signal:AbortSignal.timeout(12000)
       });
-      if (response.status===429) return reject("کمی صبر کن و دوباره تلاش کن.",429);
-      if (!response.ok) return reject("ارسال کد تأیید ممکن نشد. دوباره تلاش کن.",502);
-      return send({});
+      if (!response.ok) return reject("ورود با گوگل کامل نشد. دوباره تلاش کن.",400);
+      const session = await response.json();
+      if (!session.access_token) return reject("ورود با گوگل کامل نشد.",400);
+      return send({accessToken:session.access_token});
     }
     if (post && ["/register","/recover-key","/link-email"].includes(path)) {
       const groupKey = clean(body.groupKey,24).toUpperCase();
@@ -160,22 +161,18 @@ Deno.serve(async req => {
         return reject("کلید گروه یا کلید شخصی معتبر نیست.",400);
       }
       if (path === "/register" && !name) return reject("نام را وارد کن.",400);
-      if (path !== "/register" && !emailEnabled) return reject("تأیید ایمیل هنوز فعال نشده است.",503);
       if (path === "/link-email" && !/^[a-f0-9]{64}$/.test(token)) return reject("دوباره وارد شو.",401);
-      let authId: string | undefined;
-      if (emailEnabled) {
-        const email = clean(body.email,254).toLowerCase();
-        const otp = clean(body.otp,12);
-        if (!email || !/^\d{6,10}$/.test(otp)) return reject("کد تأیید ایمیل را وارد کن.",400);
-        const verification = await fetch(url+"/auth/v1/verify", {
-          method:"POST",headers:{apikey:authKey,"Content-Type":"application/json"},
-          body:JSON.stringify({email,token:otp,type:"email"}),signal:AbortSignal.timeout(12000)
-        });
-        if (!verification.ok) return reject("کد تأیید اشتباه است یا منقضی شده.",400);
-        const verified = await verification.json();
-        authId = verified.user?.id;
-        if (!authId || verified.user?.email?.toLowerCase() !== email) return reject("تأیید ایمیل انجام نشد.",400);
+      const googleToken = clean(body.googleToken,8192);
+      if (!googleToken) return reject("ابتدا با گوگل هویتت را تأیید کن.",401);
+      const response = await fetch(url+"/auth/v1/user",{
+        headers:{apikey:authKey,Authorization:"Bearer "+googleToken},signal:AbortSignal.timeout(12000)
+      });
+      if (!response.ok) return reject("تأیید گوگل منقضی شده. دوباره تلاش کن.",401);
+      const user = await response.json();
+      if (!user.id || !user.email_confirmed_at || !user.identities?.some((identity:{provider:string}) => identity.provider==="google")) {
+        return reject("حساب گوگل تأیید نشد.",401);
       }
+      const authId = user.id;
       const action = path === "/register" ? "register" : path === "/recover-key" ? "recover_key" : "link_email";
       const credential = path === "/link-email" ? await hash(token) : "";
       const result = await rpc(action,credential,{groupHash:await hash(groupKey),codeHash:await hash(key),name,authId});

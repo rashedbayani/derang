@@ -31,8 +31,8 @@
             <label for="member-key">کلید شخصی</label>
             <input id="member-key" name="key" type="password" required maxlength="80" dir="ltr" class="code" autocomplete="off">
             <button class="primary" [disabled]="busy() || configured() !== true">ورود به گروه</button>
-            <button type="button" class="quiet" (click)="startEmailFlow('register')" [disabled]="busy() || configured() !== true">درخواست عضویت</button>
-            @if (emailEnabled()) { <button type="button" class="quiet" [disabled]="busy()" (click)="startEmailFlow('recover')">دریافت کلید جدید</button> }
+            <button type="button" class="quiet" (click)="startIdentityFlow('register')" [disabled]="busy() || configured() !== true">درخواست عضویت</button>
+            @if (googleEnabled()) { <button type="button" class="quiet" [disabled]="busy()" (click)="startIdentityFlow('recover')">دریافت کلید جدید</button> }
             <button type="button" class="quiet" (click)="openCreate()" [disabled]="busy() || configured() !== true">ساخت گروه تازه</button>
           </form>
         } @else {
@@ -53,9 +53,9 @@
 
   @if (view() === 'register') {
     <section class="panel questionnaire">
-      <h1>{{ emailMode() === 'link' ? 'ثبت ایمیل بازیابی' : emailMode() === 'recover' ? 'دریافت کلید جدید' : 'پیوستن به گروه' }}</h1>
+      <h1>{{ identityMode() === 'link' ? 'اتصال حساب گوگل برای بازیابی' : identityMode() === 'recover' ? 'دریافت کلید جدید' : 'پیوستن به گروه' }}</h1>
       @if (registered()) {
-        <p>{{ emailMode() === 'recover' ? 'کلید قبلی باطل شد. از این به بعد با کلید جدید وارد شو.' : 'درخواستت ثبت شد. پس از تأیید سازندهٔ گروه، با این دو کلید وارد شو.' }}</p>
+        <p>{{ identityMode() === 'recover' ? 'کلید قبلی باطل شد. از این به بعد با کلید جدید وارد شو.' : 'درخواستت ثبت شد. پس از تأیید سازندهٔ گروه، با این دو کلید وارد شو.' }}</p>
         <p>کلید شخصی فقط همین‌جا نمایش داده می‌شود. آن را ذخیره کن و خصوصی نگه دار.</p>
         <div class="invite">
           <p>کلید گروه <code dir="ltr">{{ registeredGroup() }}</code></p>
@@ -66,28 +66,17 @@
       } @else {
 
         <form (submit)="register($event)">
-          @if (emailMode() !== 'link') {
+          @if (identityMode() !== 'link') {
             <label for="registration-group">کلید گروه</label>
             <input id="registration-group" name="groupKey" dir="ltr" class="code" required maxlength="24" [value]="invitedGroup">
           }
-          @if (emailMode() === 'register') {
+          @if (identityMode() === 'register') {
             <label for="registration-name">نامی که سازندهٔ گروه با آن تو را می‌شناسد</label>
             <input id="registration-name" name="name" required maxlength="80" autocomplete="name">
           }
-          @if (emailEnabled()) {
-            <label for="verification-email">ایمیل</label>
-            <input id="verification-email" #email name="email" type="email" required maxlength="254" dir="ltr" autocomplete="email">
-            <button type="button" class="quiet" [disabled]="busy()" (click)="sendEmailCode(email.value)">ارسال کد تأیید ایمیل</button>
-            @if (sentEmail()) {
-              <label for="verification-otp">کد تأیید ایمیل</label>
-              <input id="verification-otp" name="otp" required inputmode="numeric" dir="ltr" maxlength="10" autocomplete="one-time-code">
-            }
-          }
-          <button class="primary" [disabled]="busy() || emailEnabled() === null || (emailEnabled() === true && !sentEmail())">
-            {{ emailMode() === 'link' ? 'ثبت ایمیل بازیابی' : emailMode() === 'recover' ? 'گرفتن کلید جدید' : 'ثبت درخواست عضویت' }}
-          </button>
-          @if (emailEnabled() && emailMode() === 'register') {
-            <button type="button" class="quiet" [disabled]="busy()" (click)="startEmailFlow('recover')">قبلاً عضو شده‌ام، کلید جدید می‌خواهم</button>
+          <button class="primary" [disabled]="busy() || googleEnabled() !== true">ادامه با گوگل</button>
+          @if (googleEnabled() && identityMode() === 'register') {
+            <button type="button" class="quiet" [disabled]="busy()" (click)="startIdentityFlow('recover')">قبلاً عضو شده‌ام، کلید جدید می‌خواهم</button>
           }
         </form>
         @if (configured() === false) { <p class="feedback">اتصال سرور هنوز تنظیم نشده است.</p> }
@@ -100,7 +89,7 @@
       <section class="page-heading">
         <p class="muted">{{ g.name }}</p>
         <h1>سلام {{ g.me }}</h1>
-        @if (emailEnabled() && !g.emailLinked) { <button class="quiet" [disabled]="busy()" (click)="startEmailFlow('link')">ثبت ایمیل برای بازیابی</button> }
+        @if (googleEnabled() && !g.emailLinked) { <button class="quiet" [disabled]="busy()" (click)="startIdentityFlow('link')">اتصال حساب گوگل برای بازیابی</button> }
         @if (g.open) { <p>یکی از دوستانت را انتخاب کن و از تجربه‌ات با او بگو.</p><p class="muted">مهلت بازخورد {{ dates.format(g.deadline) }} به وقت تهران</p> }
         @else { <p>دوره به پایان رسیده است.</p><button class="primary" [disabled]="busy()" (click)="openReport()">مشاهدهٔ گزارش من</button> }
       </section>

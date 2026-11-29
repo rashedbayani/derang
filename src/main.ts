@@ -34,9 +34,9 @@ class App {
   readonly extras = signal<string[]>([]);
   readonly registrationKey = signal('');
   readonly registered = signal(false);
-  readonly emailEnabled = signal<boolean | null>(null);
-  readonly emailMode = signal<'register' | 'recover' | 'link'>('register');
-  readonly sentEmail = signal('');
+  readonly googleEnabled = signal<boolean | null>(null);
+  readonly identityMode = signal<'register' | 'recover' | 'link'>('register');
+
   readonly registeredGroup = signal('');
   private readonly inviteParams = new URLSearchParams(location.hash.slice(1));
   invitedGroup = this.inviteParams.get('group') ?? '';
@@ -62,12 +62,30 @@ class App {
       if (!this.apiBase) return;
       return fetch(this.apiBase + '/membership-config', {cache:'no-store'})
         .then(response => response.ok ? response.json() : null)
-        .then(config => this.emailEnabled.set(config ? config.emailEnabled === true : null))
-        .catch(() => this.emailEnabled.set(null));
+        .then(config => this.googleEnabled.set(config ? config.googleEnabled === true : null))
+        .catch(() => this.googleEnabled.set(null));
     })
     .catch(() => this.configured.set(false));
 
   constructor() {
+    const url = new URL(location.href);
+    const callback = url.searchParams.has('code') || url.searchParams.has('error');
+    const saved = sessionStorage.getItem('derang-google-flow');
+    if (callback && saved) {
+      sessionStorage.removeItem('derang-google-flow');
+      const code = url.searchParams.get('code');
+      history.replaceState(null, '', location.pathname);
+      this.view.set('register');
+      void this.task(async () => {
+        const state: {mode:'register' | 'recover' | 'link'; name:string; groupKey:string; verifier:string} = JSON.parse(saved);
+        this.identityMode.set(state.mode);
+        this.invitedGroup = state.groupKey;
+        if (!code) throw new Error('ورود با گوگل کامل نشد. دوباره تلاش کن.');
+        const {accessToken} = await this.request<{accessToken:string}>('/membership-google-session', {code,verifier:state.verifier});
+        await this.finishIdentityFlow(state,accessToken);
+      });
+      return;
+    }
     if (this.invitedGroup) {
       this.view.set('register');
       return;
@@ -215,28 +233,14 @@ class App {
       await this.openManage();
     });
   }
-  startEmailFlow(mode: 'register' | 'recover' | 'link') {
-    this.emailMode.set(mode);
-    this.sentEmail.set('');
+  startIdentityFlow(mode: 'register' | 'recover' | 'link') {
+    this.identityMode.set(mode);
     this.registered.set(false);
     this.registrationKey.set('');
     this.show('register');
   }
-  sendEmailCode(email: string) {
-    const address = email.trim().toLowerCase();
-    if (!address) {
-      this.error.set('ایمیل را وارد کن.');
-      return;
-    }
-    void this.task(async () => {
-      await this.request('/membership-email', {email:address});
-      this.sentEmail.set(address);
-      this.notice.set('کد تأیید به ایمیلت فرستاده شد.');
-    });
-  }
   leaveRegistration() {
-    this.sentEmail.set('');
-    this.emailMode.set('register');
+    this.identityMode.set('register');
     history.replaceState(null, '', location.pathname + location.search);
     this.invitedGroup = '';
     this.registrationKey.set('');
@@ -248,25 +252,40 @@ class App {
   register(event: Event) {
     event.preventDefault();
     const fields = new FormData(event.target as HTMLFormElement);
-    const name = fields.get('name');
+    const mode = this.identityMode();
     const groupKey = String(fields.get('groupKey') ?? '').trim().toUpperCase();
+    const name = String(fields.get('name') ?? '').trim();
+    if (mode !== 'link' && !/^[0-9A-F]{24}$/.test(groupKey)) {
+      this.error.set('کلید گروه معتبر نیست.');
+      return;
+    }
     void this.task(async () => {
-      const key = this.registrationKey() || Array.from(crypto.getRandomValues(new Uint8Array(16)),
-        byte => byte.toString(16).padStart(2, '0')).join('').toUpperCase();
-      this.registrationKey.set(key);
-      const mode = this.emailMode();
-      const path = mode === 'recover' ? '/recover-key' : mode === 'link' ? '/link-email' : '/register';
-      const email = String(fields.get('email') ?? '').trim().toLowerCase();
-      if (this.emailEnabled() && email !== this.sentEmail()) throw new Error('ابتدا برای این ایمیل کد تأیید بگیر.');
-      await this.request(path, {name, groupKey, key, email, otp:fields.get('otp')});
-      if (mode === 'link') {
-        await this.openGroup();
-        this.notice.set('ایمیل بازیابی ثبت شد.');
-        return;
-      }
-      this.registeredGroup.set(groupKey);
-      this.registered.set(true);
+      const verifier = this.randomHex(32);
+      const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier)));
+      const challenge = btoa(String.fromCharCode(...digest)).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
+      sessionStorage.setItem('derang-google-flow', JSON.stringify({mode,name,groupKey,verifier}));
+      const url = new URL('https://ztcqpybmrzdlhxdrldfc.supabase.co/auth/v1/authorize');
+      url.search = new URLSearchParams({provider:'google',redirect_to:'https://rashedbayani.github.io/derang/',
+        code_challenge:challenge,code_challenge_method:'s256'}).toString();
+      location.assign(url.href);
     });
+  }
+  private randomHex(size: number) {
+    return Array.from(crypto.getRandomValues(new Uint8Array(size)), byte => byte.toString(16).padStart(2,'0')).join('');
+  }
+  private async finishIdentityFlow(state: {mode:'register' | 'recover' | 'link'; name:string; groupKey:string}, googleToken: string) {
+    const {mode,name,groupKey} = state;
+    const path = mode === 'recover' ? '/recover-key' : mode === 'link' ? '/link-email' : '/register';
+    const key = this.randomHex(16).toUpperCase();
+    await this.request(path,{name,groupKey,key,googleToken});
+    if (mode === 'link') {
+      await this.openGroup();
+      this.notice.set('حساب گوگل برای بازیابی ثبت شد.');
+      return;
+    }
+    this.registrationKey.set(key);
+    this.registeredGroup.set(groupKey);
+    this.registered.set(true);
   }
   inviteLink() {
     const url = new URL(document.baseURI);
