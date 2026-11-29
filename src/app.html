@@ -1,6 +1,6 @@
 <header class="site-header">
   <div class="container header-inner">
-    <div class="brand"><span class="mark" aria-hidden="true"><i></i><i></i></span> درنگ</div>
+    <div class="brand">درنگ</div>
     @switch (view()) {
       @case ('welcome') { }
       @case ('dashboard') { <button class="quiet" [disabled]="busy()" (click)="signOutAccount()">خروج</button> }
@@ -23,21 +23,14 @@
   @if (notice()) { <div class="feedback" role="status">{{ notice() }}</div> }
 
   @if (view() === 'welcome') {
-    <section class="entry-card">
-      <div class="intro">
-        <span class="orbit" aria-hidden="true"><i></i><i></i></span>
-        <h1>خودت را از نگاه<br>دوستانت ببین.</h1>
-        <p>درنگ، جایی برای بازخورد خصوصی در جمع دوستان.</p>
+    <section class="welcome">
+      <h1>{{ invitedGroup ? 'دعوت به یک گروه' : 'خودت را از نگاه دوستات ببین' }}</h1>
+      @if (invitedGroup) { <p class="muted">با گوگل وارد شو تا درخواست عضویت بدی.</p> }
+      <div class="welcome-actions">
+        <button class="primary" [disabled]="busy() || googleEnabled() !== true" (click)="signInGoogle()">ورود با گوگل</button>
+        <button class="text-button" [disabled]="busy()" (click)="show('entry')">ورود با کلید قبلی</button>
       </div>
-      <div class="entry-form">
-        <h2>{{ invitedGroup ? 'دعوت به یک گروه' : 'به درنگ خوش اومدی' }}</h2>
-        <p class="muted">{{ invitedGroup ? 'با گوگل وارد شو تا درخواست عضویت بدی.' : 'وارد شو تا گروه‌ها و گزارش‌های خودت رو ببینی.' }}</p>
-        <div class="actions">
-          <button class="primary" [disabled]="busy() || googleEnabled() !== true" (click)="signInGoogle()">ورود با گوگل</button>
-          <button class="quiet" [disabled]="busy()" (click)="show('entry')">ورود با کلید قبلی</button>
-        </div>
-        @if (configured() === false) { <p class="feedback">اتصال سرور هنوز تنظیم نشده است.</p> }
-      </div>
+      @if (configured() === false) { <p class="feedback">اتصال سرور هنوز تنظیم نشده است.</p> }
     </section>
   }
 
@@ -61,7 +54,7 @@
         </form>
       </section>
       <section class="page-heading"><h2>گروه‌های من</h2></section>
-      <div class="report-grid">
+      <div class="group-list">
         @for (g of page.groups; track g.id) {
           <section class="panel report">
             <h2>{{ g.name }}</h2>
@@ -83,15 +76,9 @@
   }
 
   @if (view() === 'entry' || view() === 'owner-login') {
-    <section class="entry-card">
-      <div class="intro">
-        <span class="orbit" aria-hidden="true"><i></i><i></i></span>
-        <h1>خودت را از نگاه<br>دوستانت ببین.</h1>
-        <p>چند دقیقه برای گفتن چیزهایی که در دوستی‌ها کمتر به زبان می‌آیند.</p>
-      </div>
-      <div class="entry-form">
+    <section class="entry-form">
         @if (view() === 'entry') {
-          <h2>ورود به گروه</h2>
+          <h1>ورود به گروه</h1>
           <p class="muted">با کلید گروه و کلید شخصی‌ای که هنگام ثبت‌نام گرفتی وارد شو.</p>
           <form (submit)="login($event, 'member')">
             <label for="member-group-key">کلید گروه</label>
@@ -104,7 +91,7 @@
             <button type="button" class="quiet" [disabled]="busy()" (click)="show('owner-login')">مدیریت گروه با کلید</button>
           </form>
         } @else {
-          <h2>مدیریت گروه</h2>
+          <h1>مدیریت گروه</h1>
           <p class="muted">از کلید مدیریتی استفاده کن که هنگام ساخت گروه دریافت کردی.</p>
           <form (submit)="login($event, 'owner')">
             <label for="owner-group-key">کلید گروه</label>
@@ -115,7 +102,6 @@
           </form>
         }
         @if (configured() === false) { <p class="feedback">اتصال سرور هنوز تنظیم نشده است.</p> }
-      </div>
     </section>
   }
 
@@ -235,7 +221,7 @@
       <button class="quiet" [disabled]="busy()" (click)="backToGroup()">بازگشت به گروه</button>
       <section class="page-heading"><h1>گزارش {{ result.name }}</h1><p>برداشت دوستانت از تجربه‌هایی که با هم داشته‌اید.</p></section>
       @if (result.analysis || result.analysisAvailable) {
-        <section class="panel questionnaire">
+        <section class="report-summary">
           <h2>جمع‌بندی بازخوردها با هوش مصنوعی</h2>
           @if (result.analysis) {
             <p style="white-space: pre-line">{{ result.analysis }}</p>
@@ -247,27 +233,30 @@
           }
         </section>
       }
-      <div class="report-grid">
+      <div class="feedback-report">
         @for (category of result.report; track category.id) {
-          <section class="panel report"><h2>{{ category.title }}</h2>
+          <section class="report-section"><h2>{{ category.title }}</h2>
             @for (q of category.items; track q.id) {
               <div class="result">
-                <p>{{ q.prompt.replaceAll('{نام}', result.name) }}</p>
+                <div class="result-heading">
+                  <p>{{ q.prompt.replaceAll('{نام}', result.name) }}</p>
+                  @if (q.score !== null) { <strong>{{ format.format(q.score) }} از ۵</strong> }
+                </div>
                 @if (q.score !== null && q.count !== null) {
                   <meter min="0" max="5" [value]="q.score" [attr.aria-label]="q.prompt.replaceAll('{نام}', result.name)"></meter>
-                  <small>{{ format.format(q.score) }} از ۵ · {{ format.format(q.count) }} پاسخ</small>
+                  <small>{{ format.format(q.count) }} پاسخ</small>
                 } @else { <small>پاسخ کافی برای نمایش نتیجه ثبت نشده است.</small> }
               </div>
             }
           </section>
         }
         @if (result.comments['appreciation'].length) {
-          <section class="panel report"><h2>رفتارهایی که دوستانت از آن‌ها قدردانی می‌کنند</h2>
+          <section class="report-section"><h2>رفتارهایی که دوستانت از آن‌ها قدردانی می‌کنند</h2>
             @for (comment of result.comments['appreciation']; track $index) { <blockquote>{{ comment }}</blockquote> }
           </section>
         }
         @if (result.comments['change'].length) {
-          <section class="panel report"><h2>پیشنهادهای دوستانت</h2>
+          <section class="report-section"><h2>پیشنهادهای دوستانت</h2>
             @for (comment of result.comments['change']; track $index) { <blockquote>{{ comment }}</blockquote> }
           </section>
         }
