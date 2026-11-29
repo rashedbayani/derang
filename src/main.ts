@@ -6,10 +6,10 @@ type Question = { id: string; prompt: string; scale: 'frequency' | 'extent' };
 type Category<T = Question> = { id: string; title: string; items: T[] };
 type Friend = { id: string; name: string; done: number };
 type Group = { id: string; name: string; open: boolean; deadline: number };
-type GroupPage = Group & { me: string; consent: string[]; canChangeConsent: boolean; friends: Friend[] };
+type GroupPage = Group & { me: string; consent: string[]; canChangeConsent: boolean; emailLinked?: boolean; friends: Friend[] };
 type Form = { name: string; categories: Category[]; text: boolean };
 type Report = { analysis?: string | null; analysisAvailable?: boolean; name: string; report: Category<Question & { score: number | null; count: number | null }>[]; comments: Record<string, string[]> };
-type ManagedGroup = Group & { members: (Pick<Friend, 'id' | 'name'> & {approved:boolean;declined:boolean})[] };
+type ManagedGroup = Group & { members: (Pick<Friend, 'id' | 'name'> & {approved:boolean;declined:boolean;joinedAt:number|null})[] };
 
 @Component({
   selector: 'derang-app',
@@ -34,6 +34,9 @@ class App {
   readonly extras = signal<string[]>([]);
   readonly registrationKey = signal('');
   readonly registered = signal(false);
+  readonly emailEnabled = signal<boolean | null>(null);
+  readonly emailMode = signal<'register' | 'recover' | 'link'>('register');
+  readonly sentEmail = signal('');
   readonly registeredGroup = signal('');
   private readonly inviteParams = new URLSearchParams(location.hash.slice(1));
   invitedGroup = this.inviteParams.get('group') ?? '';
@@ -56,6 +59,11 @@ class App {
     .then((config: { apiBase?: string }) => {
       this.apiBase = config.apiBase?.replace(/\/$/, '') ?? '';
       this.configured.set(!!this.apiBase);
+      if (!this.apiBase) return;
+      return fetch(this.apiBase + '/membership-config', {cache:'no-store'})
+        .then(response => response.ok ? response.json() : null)
+        .then(config => this.emailEnabled.set(config ? config.emailEnabled === true : null))
+        .catch(() => this.emailEnabled.set(null));
     })
     .catch(() => this.configured.set(false));
 
@@ -147,7 +155,8 @@ class App {
   }
   backToGroup() { void this.task(() => this.openGroup()); }
   private async openManage() {
-    this.managed.set(await this.request<ManagedGroup>('/manage'));
+    const group = await this.request<Omit<ManagedGroup,'members'> & {members:(Omit<ManagedGroup['members'][number],'joinedAt'> & {joinedAt:string|null})[]}>('/manage');
+    this.managed.set({...group,members:group.members.map(person => ({...person,joinedAt:person.joinedAt ? Date.parse(person.joinedAt) : null}))});
     this.show('manage');
   }
   refreshManage() { void this.task(() => this.openManage()); }
@@ -206,7 +215,28 @@ class App {
       await this.openManage();
     });
   }
+  startEmailFlow(mode: 'register' | 'recover' | 'link') {
+    this.emailMode.set(mode);
+    this.sentEmail.set('');
+    this.registered.set(false);
+    this.registrationKey.set('');
+    this.show('register');
+  }
+  sendEmailCode(email: string) {
+    const address = email.trim().toLowerCase();
+    if (!address) {
+      this.error.set('ایمیل را وارد کن.');
+      return;
+    }
+    void this.task(async () => {
+      await this.request('/membership-email', {email:address});
+      this.sentEmail.set(address);
+      this.notice.set('کد تأیید به ایمیلت فرستاده شد.');
+    });
+  }
   leaveRegistration() {
+    this.sentEmail.set('');
+    this.emailMode.set('register');
     history.replaceState(null, '', location.pathname + location.search);
     this.invitedGroup = '';
     this.registrationKey.set('');
@@ -224,7 +254,16 @@ class App {
       const key = this.registrationKey() || Array.from(crypto.getRandomValues(new Uint8Array(16)),
         byte => byte.toString(16).padStart(2, '0')).join('').toUpperCase();
       this.registrationKey.set(key);
-      await this.request('/register', {name, groupKey, key});
+      const mode = this.emailMode();
+      const path = mode === 'recover' ? '/recover-key' : mode === 'link' ? '/link-email' : '/register';
+      const email = String(fields.get('email') ?? '').trim().toLowerCase();
+      if (this.emailEnabled() && email !== this.sentEmail()) throw new Error('ابتدا برای این ایمیل کد تأیید بگیر.');
+      await this.request(path, {name, groupKey, key, email, otp:fields.get('otp')});
+      if (mode === 'link') {
+        await this.openGroup();
+        this.notice.set('ایمیل بازیابی ثبت شد.');
+        return;
+      }
       this.registeredGroup.set(groupKey);
       this.registered.set(true);
     });
@@ -234,12 +273,13 @@ class App {
     url.hash = new URLSearchParams({group:this.groupKey()}).toString();
     return url.href;
   }
-  decideMembership(id: string, decision: 'approve' | 'decline') {
+  decideMembership(id: string, decision: 'approve' | 'decline' | 'remove') {
+    if (decision === 'remove' && !confirm('دسترسی این عضو قطع شود؟ بازخوردهای قبلی در گزارش‌ها باقی می‌مانند.')) return;
     if (decision === 'decline' && !confirm('درخواست عضویت رد شود؟')) return;
     void this.task(async () => {
       await this.request('/manage/members/' + id + '/' + decision, {});
       await this.openManage();
-      this.notice.set(decision === 'approve' ? 'عضویت تأیید شد.' : 'درخواست عضویت رد شد.');
+      this.notice.set(decision === 'approve' ? 'عضویت تأیید شد.' : decision === 'decline' ? 'درخواست عضویت رد شد.' : 'دسترسی عضو قطع شد.');
     });
   }
   copyKey(key: string) {

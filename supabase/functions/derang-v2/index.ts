@@ -2,6 +2,8 @@ import categories from "./questions.json" with { type: "json" };
 
 const url = Deno.env.get("SUPABASE_URL")!;
 const secret = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
+const emailEnabled = Deno.env.get("DERANG_EMAIL_AUTH") === "true";
+const authKey = Deno.env.get("SUPABASE_ANON_KEY")!;
 const origin = "https://rashedbayani.github.io";
 const core = categories.slice(0,5).map(c => c.id);
 const extras = categories.filter(c => ![...core,"style","politics"].includes(c.id));
@@ -137,14 +139,46 @@ Deno.serve(async req => {
         {groupHash:await hash(groupKey),keyHash:await hash(key)});
       return result.status ? reject(result.message,result.status) : send({token:freshToken});
     }
-    if (post && path === "/register") {
+    if (get && path === "/membership-config") return send({emailEnabled});
+    if (post && path === "/membership-email") {
+      if (!emailEnabled) return reject("تأیید ایمیل هنوز فعال نشده است.",503);
+      const email = clean(body.email,254).toLowerCase();
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return reject("ایمیل معتبر وارد کن.",400);
+      const response = await fetch(url+"/auth/v1/otp", {
+        method:"POST",headers:{apikey:authKey,"Content-Type":"application/json"},
+        body:JSON.stringify({email,create_user:true}),signal:AbortSignal.timeout(12000)
+      });
+      if (response.status===429) return reject("کمی صبر کن و دوباره تلاش کن.",429);
+      if (!response.ok) return reject("ارسال کد تأیید ممکن نشد. دوباره تلاش کن.",502);
+      return send({});
+    }
+    if (post && ["/register","/recover-key","/link-email"].includes(path)) {
       const groupKey = clean(body.groupKey,24).toUpperCase();
       const key = clean(body.key,32).toUpperCase();
       const name = clean(body.name,80);
-      if (!/^[0-9A-F]{24}$/.test(groupKey) || !/^[0-9A-F]{32}$/.test(key) || !name) {
-        return reject("نام یا کلید گروه معتبر نیست.",400);
+      if (path !== "/link-email" && (!/^[0-9A-F]{24}$/.test(groupKey) || !/^[0-9A-F]{32}$/.test(key))) {
+        return reject("کلید گروه یا کلید شخصی معتبر نیست.",400);
       }
-      const result = await rpc("register","",{groupHash:await hash(groupKey),codeHash:await hash(key),name});
+      if (path === "/register" && !name) return reject("نام را وارد کن.",400);
+      if (path !== "/register" && !emailEnabled) return reject("تأیید ایمیل هنوز فعال نشده است.",503);
+      if (path === "/link-email" && !/^[a-f0-9]{64}$/.test(token)) return reject("دوباره وارد شو.",401);
+      let authId: string | undefined;
+      if (emailEnabled) {
+        const email = clean(body.email,254).toLowerCase();
+        const otp = clean(body.otp,12);
+        if (!email || !/^\d{6,10}$/.test(otp)) return reject("کد تأیید ایمیل را وارد کن.",400);
+        const verification = await fetch(url+"/auth/v1/verify", {
+          method:"POST",headers:{apikey:authKey,"Content-Type":"application/json"},
+          body:JSON.stringify({email,token:otp,type:"email"}),signal:AbortSignal.timeout(12000)
+        });
+        if (!verification.ok) return reject("کد تأیید اشتباه است یا منقضی شده.",400);
+        const verified = await verification.json();
+        authId = verified.user?.id;
+        if (!authId || verified.user?.email?.toLowerCase() !== email) return reject("تأیید ایمیل انجام نشد.",400);
+      }
+      const action = path === "/register" ? "register" : path === "/recover-key" ? "recover_key" : "link_email";
+      const credential = path === "/link-email" ? await hash(token) : "";
+      const result = await rpc(action,credential,{groupHash:await hash(groupKey),codeHash:await hash(key),name,authId});
       return result.status ? reject(result.message,result.status) : send({});
     }
     if (!/^[a-f0-9]{64}$/.test(token)) return reject("دوباره وارد شو.",401);
@@ -157,9 +191,9 @@ Deno.serve(async req => {
       const result = await rpc("close_group",credential);
       return result.status ? reject(result.message,result.status) : send(result);
     }
-    const approval = post ? path.match(/^\/manage\/members\/([a-f0-9-]+)\/(approve|decline)$/) : null;
+    const approval = post ? path.match(/^\/manage\/members\/([a-f0-9-]+)\/(approve|decline|remove)$/) : null;
     if (approval) {
-      const result = await rpc(approval[2] === "approve" ? "approve_member" : "decline_member",credential,{id:approval[1]});
+      const result = await rpc(approval[2] === "approve" ? "approve_member" : approval[2] === "decline" ? "decline_member" : "remove_member",credential,{id:approval[1]});
       return result.status ? reject(result.message,result.status) : send(result);
     }
     const review = path.match(/^\/review\/([\w-]+)$/);
