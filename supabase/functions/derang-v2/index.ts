@@ -18,6 +18,17 @@ const headers = {"Content-Type":"application/json","Cache-Control":"no-store","A
 const send = (data: unknown,status=200) => new Response(JSON.stringify(data),{status,headers});
 const reject = (message:string,status:number) => send({message},status);
 
+async function verifiedGoogleUser(token: string) {
+  if (!token) return null;
+  const response = await fetch(url+"/auth/v1/user",{
+    headers:{apikey:authKey,Authorization:"Bearer "+token},signal:AbortSignal.timeout(12000)
+  });
+  if (!response.ok) return null;
+  const user = await response.json();
+  return user.id && user.email_confirmed_at && user.identities?.some((identity:{provider:string}) => identity.provider==="google")
+    ? user : null;
+}
+
 async function rpc(action:string,credential="",payload:object={}) {
   const response = await fetch(url+"/rest/v1/rpc/derang_group_request", {
     method:"POST", headers:{apikey:secret,Authorization:"Bearer "+secret,"Content-Type":"application/json"},
@@ -113,6 +124,46 @@ Deno.serve(async req => {
     const body = post ? await readBody(req) : {};
     if (!body) return reject("فرمت درخواست معتبر نیست.",400);
     if (get && path === "/categories") return send(extras.map(({id,title}) => ({id,title})));
+    if (post && path === "/account") {
+      const user = await verifiedGoogleUser(clean(body.googleToken,8192));
+      if (!user) return reject("برای ادامه دوباره با گوگل وارد شو.",401);
+      const action = body.action;
+      const claims: Record<string,unknown> = {};
+      let sessionToken = "";
+      let ownerKey = "";
+      if (action === "join") {
+        const groupKey = clean(body.groupKey,80).toUpperCase().replace(/[\s-]/g,"");
+        const name = clean(body.name,80);
+        if (!/^[0-9A-F]{24}$/.test(groupKey) || !name) return reject("نام و کلید گروه معتبر وارد کن.",400);
+        Object.assign(claims,{groupHash:await hash(groupKey),name,codeHash:await hash(random(16))});
+      } else if (action === "create") {
+        const name = clean(body.name,80);
+        const selected = extras.filter(c => Array.isArray(body.categories) && body.categories.includes(c.id)).map(c => c.id);
+        if (!name || !Number.isSafeInteger(body.deadline) || body.deadline <= Date.now() || selected.length > 3) {
+          return reject("نام گروه، مهلت و دسته‌ها را بررسی کن.",400);
+        }
+        const groupKey = random(12).toUpperCase();
+        ownerKey = random(16).toUpperCase();
+        sessionToken = random(32);
+        Object.assign(claims,{name,deadline:body.deadline,categories:[...core,...selected],groupKey,
+          groupHash:await hash(groupKey),ownerHash:await hash(ownerKey),sessionHash:await hash(sessionToken)});
+      } else if (action === "open") {
+        if (!["owner","member"].includes(body.role)) return reject("نوع دسترسی معتبر نیست.",400);
+        sessionToken = random(32);
+        Object.assign(claims,{id:clean(body.id,36),role:body.role,sessionHash:await hash(sessionToken)});
+      } else if (action !== "list") return reject("صفحه پیدا نشد.",404);
+      const response = await fetch(url+"/rest/v1/rpc/derang_account_request",{
+        method:"POST",headers:{apikey:secret,Authorization:"Bearer "+secret,"Content-Type":"application/json"},
+        body:JSON.stringify({action,user_id:user.id,payload:claims}),signal:AbortSignal.timeout(12000)
+      });
+      if (!response.ok) throw new Error("Account database request failed");
+      const result = await response.json();
+      if (result.status) return reject(result.message ?? "درخواست انجام نشد.",result.status);
+      if (action === "list") return send({name:clean(user.user_metadata?.full_name,80),groups:result.groups});
+      if (action === "create") return send({token:sessionToken,groupKey:claims.groupKey,ownerKey});
+      if (action === "open") return send({token:sessionToken,groupKey:result.groupKey ?? ""});
+      return send({});
+    }
     if (post && path === "/groups") {
       const name = clean(body.name,80);
       const selected = extras.filter(c => Array.isArray(body.categories) && body.categories.includes(c.id)).map(c => c.id);
@@ -162,16 +213,8 @@ Deno.serve(async req => {
       }
       if (path === "/register" && !name) return reject("نام را وارد کن.",400);
       if (path === "/link-email" && !/^[a-f0-9]{64}$/.test(token)) return reject("دوباره وارد شو.",401);
-      const googleToken = clean(body.googleToken,8192);
-      if (!googleToken) return reject("ابتدا با گوگل هویتت را تأیید کن.",401);
-      const response = await fetch(url+"/auth/v1/user",{
-        headers:{apikey:authKey,Authorization:"Bearer "+googleToken},signal:AbortSignal.timeout(12000)
-      });
-      if (!response.ok) return reject("تأیید گوگل منقضی شده. دوباره تلاش کن.",401);
-      const user = await response.json();
-      if (!user.id || !user.email_confirmed_at || !user.identities?.some((identity:{provider:string}) => identity.provider==="google")) {
-        return reject("حساب گوگل تأیید نشد.",401);
-      }
+      const user = await verifiedGoogleUser(clean(body.googleToken,8192));
+      if (!user) return reject("ابتدا با گوگل هویتت را تأیید کن.",401);
       const authId = user.id;
       const action = path === "/register" ? "register" : path === "/recover-key" ? "recover_key" : "link_email";
       const credential = path === "/link-email" ? await hash(token) : "";

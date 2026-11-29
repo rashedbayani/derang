@@ -1,11 +1,13 @@
 import { ChangeDetectionStrategy, Component, signal, provideZonelessChangeDetection } from '@angular/core';
 import { bootstrapApplication } from '@angular/platform-browser';
 
-type View = 'entry' | 'owner-login' | 'create' | 'group' | 'review' | 'report' | 'manage' | 'register';
+type View = 'welcome' | 'dashboard' | 'entry' | 'owner-login' | 'create' | 'group' | 'review' | 'report' | 'manage' | 'register';
 type Question = { id: string; prompt: string; scale: 'frequency' | 'extent' };
 type Category<T = Question> = { id: string; title: string; items: T[] };
 type Friend = { id: string; name: string; done: number };
 type Group = { id: string; name: string; open: boolean; deadline: number };
+type AccountGroup = Group & {owner:boolean; membership:'approved'|'pending'|'declined'|null; feedbackCount:number|null};
+type Dashboard = {name:string; groups:AccountGroup[]};
 type GroupPage = Group & { me: string; consent: string[]; canChangeConsent: boolean; emailLinked?: boolean; friends: Friend[] };
 type Form = { name: string; categories: Category[]; text: boolean };
 type Report = { analysis?: string | null; analysisAvailable?: boolean; name: string; report: Category<Question & { score: number | null; count: number | null }>[]; comments: Record<string, string[]> };
@@ -17,7 +19,10 @@ type ManagedGroup = Group & { members: (Pick<Friend, 'id' | 'name'> & {approved:
   templateUrl: './app.html',
 })
 class App {
-  readonly view = signal<View>('entry');
+  readonly view = signal<View>('welcome');
+  readonly dashboard = signal<Dashboard | null>(null);
+  private accountToken = sessionStorage.getItem('derang-account-token') ?? '';
+  get inAccount() { return !!this.accountToken; }
   readonly busy = signal(false);
   readonly error = signal('');
   readonly notice = signal('');
@@ -77,19 +82,24 @@ class App {
       history.replaceState(null, '', location.pathname);
       this.view.set('register');
       void this.task(async () => {
-        const state: {mode:'register' | 'recover' | 'link'; name:string; groupKey:string; verifier:string} = JSON.parse(saved);
-        this.identityMode.set(state.mode);
+        const state: {mode:'register' | 'recover' | 'link' | 'account'; name:string; groupKey:string; verifier:string} = JSON.parse(saved);
+        if (state.mode !== 'account') this.identityMode.set(state.mode);
+        else this.view.set('welcome');
         this.invitedGroup = state.groupKey;
         if (!code) throw new Error('ورود با گوگل کامل نشد. دوباره تلاش کن.');
         const {accessToken} = await this.request<{accessToken:string}>('/membership-google-session', {code,verifier:state.verifier});
-        await this.finishIdentityFlow(state,accessToken);
+        if (state.mode === 'account') {
+          this.accountToken = accessToken;
+          sessionStorage.setItem('derang-account-token',accessToken);
+          await this.openDashboard();
+        } else {
+          await this.finishIdentityFlow({mode:state.mode,name:state.name,groupKey:state.groupKey},accessToken);
+        }
       });
       return;
     }
-    if (this.invitedGroup) {
-      this.view.set('register');
-      return;
-    }
+    if (this.inAccount) { void this.task(() => this.openDashboard()); return; }
+    if (this.invitedGroup) return;
     if (this.token) void this.task(async () => {
       if (sessionStorage.getItem('derang-group-role') === 'owner') await this.openManage();
       else await this.openGroup();
@@ -104,7 +114,8 @@ class App {
       headers: { ...(body === undefined ? {} : {'Content-Type':'application/json'}), ...(this.token ? {Authorization:'Bearer ' + this.token} : {}) },
       body: body === undefined ? undefined : JSON.stringify(body),
     });
-    if (response.status === 401 && this.view() !== 'register' && !path.startsWith('/access/')) this.clear();
+    if (response.status === 401 && path === '/account') this.signOutAccount();
+    else if (response.status === 401 && this.view() !== 'register' && !path.startsWith('/access/')) this.clear();
     const result = await response.json().catch(() => null);
     if (!response.ok) throw new Error(result?.message ?? 'سرور در دسترس نیست.');
     return result as T;
@@ -161,7 +172,7 @@ class App {
     this.report.set(null);
     this.form.set(null);
     this.answers.set({});
-    this.show('entry');
+    this.show(this.inAccount ? 'dashboard' : 'welcome');
   }
   logout() { void this.task(async () => { try { await this.request('/logout', {}); } finally { this.clear(); } }); }
 
@@ -224,8 +235,11 @@ class App {
     const fields = new FormData(event.target as HTMLFormElement);
     const deadline = Date.parse(String(fields.get('deadline')));
     void this.task(async () => {
-      const result = await this.request<{token:string;groupKey:string;ownerKey:string}>('/groups',
-        {name:fields.get('name'), deadline, categories:this.extras()});
+      const details =
+        {name:fields.get('name'), deadline, categories:this.extras()};
+      const result = this.inAccount
+        ? await this.account<{token:string;groupKey:string;ownerKey:string}>('create',details)
+        : await this.request<{token:string;groupKey:string;ownerKey:string}>('/groups',details);
       this.setSession(result.token, 'owner', result.groupKey);
       this.ownerKey.set(result.ownerKey);
       this.extras.set([]);
@@ -247,7 +261,8 @@ class App {
     this.registered.set(false);
     if (sessionStorage.getItem('derang-group-role') === 'owner' && this.token) this.refreshManage();
     else if (this.token) this.backToGroup();
-    else this.show('entry');
+    else if (this.inAccount) this.refreshDashboard();
+    else this.show('welcome');
   }
   register(event: Event) {
     event.preventDefault();
@@ -259,7 +274,57 @@ class App {
       this.error.set('کلید گروه معتبر نیست.');
       return;
     }
+    void this.task(() => this.launchGoogle(mode,name,groupKey));
+  }
+  signInGoogle() { void this.task(() => this.launchGoogle('account','',this.invitedGroup)); }
+  private account<T>(action: string, fields: object = {}) {
+    return this.request<T>('/account',{...fields,action,googleToken:this.accountToken});
+  }
+  private async openDashboard() {
+    const page = await this.account<Dashboard>('list');
+    this.dashboard.set(page);
+    this.show('dashboard');
+  }
+  refreshDashboard() { void this.task(() => this.openDashboard()); }
+  signOutAccount() {
+    this.accountToken = '';
+    sessionStorage.removeItem('derang-account-token');
+    this.dashboard.set(null);
+    this.clear();
+  }
+  backToDashboard() {
     void this.task(async () => {
+      if (this.token) await this.request('/logout', {}).catch(() => undefined);
+      this.clear();
+      await this.openDashboard();
+    });
+  }
+  joinFromDashboard(event: Event) {
+    event.preventDefault();
+    const form = event.target as HTMLFormElement;
+    const fields = new FormData(form);
+    void this.task(async () => {
+      await this.account('join',Object.fromEntries(fields));
+      this.invitedGroup = '';
+      form.reset();
+      await this.openDashboard();
+      this.notice.set('درخواست عضویت ثبت شد. منتظر تأیید مدیر گروه بمان.');
+    });
+  }
+  openAccountGroup(id: string, role: 'member' | 'owner', report = false) {
+    void this.task(async () => {
+      if (this.token) await this.request('/logout', {}).catch(() => undefined);
+      const result = await this.account<{token:string;groupKey:string}>('open',{id,role});
+      this.ownerKey.set('');
+      this.setSession(result.token,role,result.groupKey);
+      if (role === 'owner') await this.openManage();
+      else if (report) {
+        this.report.set(await this.request<Report>('/report'));
+        this.show('report');
+      } else await this.openGroup();
+    });
+  }
+  private async launchGoogle(mode: 'account' | 'register' | 'recover' | 'link', name: string, groupKey: string) {
       const verifier = this.randomHex(32);
       const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier)));
       const challenge = btoa(String.fromCharCode(...digest)).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
@@ -268,7 +333,6 @@ class App {
       url.search = new URLSearchParams({provider:'google',redirect_to:'https://rashedbayani.github.io/derang/',
         code_challenge:challenge,code_challenge_method:'s256'}).toString();
       location.assign(url.href);
-    });
   }
   private randomHex(size: number) {
     return Array.from(crypto.getRandomValues(new Uint8Array(size)), byte => byte.toString(16).padStart(2,'0')).join('');
