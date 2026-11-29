@@ -1,7 +1,7 @@
 import { ChangeDetectionStrategy, Component, signal, provideZonelessChangeDetection } from '@angular/core';
 import { bootstrapApplication } from '@angular/platform-browser';
 
-type View = 'welcome' | 'dashboard' | 'entry' | 'owner-login' | 'create' | 'group' | 'review' | 'report' | 'manage' | 'register';
+import { readRoute, routeHash, type View, type Route } from './routes';
 type Question = { id: string; prompt: string; scale: 'frequency' | 'extent' };
 type Category<T = Question> = { id: string; title: string; items: T[] };
 type Friend = { id: string; name: string; done: number };
@@ -43,8 +43,11 @@ class App {
   readonly identityMode = signal<'register' | 'recover' | 'link'>('register');
 
   readonly registeredGroup = signal('');
-  private readonly inviteParams = new URLSearchParams(location.hash.slice(1));
-  invitedGroup = this.inviteParams.get('group') ?? '';
+  invitedGroup = readRoute(location.hash).invite ?? '';
+  private currentGroupId = sessionStorage.getItem('derang-route-group') ?? '';
+  private restoringRoute = false;
+  private pendingRoute: string | null = null;
+  private renderedHash = location.hash;
   readonly configured = signal<boolean | null>(null);
   readonly options = ['style','politics','text'];
   readonly optionLabels = ['ظاهر و زبان بدن','گفت‌وگوهای سیاسی','بازخورد نوشتاری'];
@@ -73,6 +76,11 @@ class App {
     .catch(() => this.configured.set(false));
 
   constructor() {
+    const onNavigation = () => {
+      if (location.hash !== this.renderedHash) this.navigateFromHash(location.hash);
+    };
+    window.addEventListener('popstate', onNavigation);
+    window.addEventListener('hashchange', onNavigation);
     const url = new URL(location.href);
     const callback = url.searchParams.has('code') || url.searchParams.has('error');
     const saved = sessionStorage.getItem('derang-google-flow');
@@ -98,12 +106,75 @@ class App {
       });
       return;
     }
-    if (this.inAccount) { void this.task(() => this.openDashboard()); return; }
-    if (this.invitedGroup) return;
-    if (this.token) void this.task(async () => {
-      if (sessionStorage.getItem('derang-group-role') === 'owner') await this.openManage();
-      else await this.openGroup();
+    this.navigateFromHash(location.hash, true);
+  }
+
+  private navigateFromHash(hash: string, initial = false) {
+    if (this.busy()) {
+      this.pendingRoute = hash;
+      return;
+    }
+    const route = readRoute(hash);
+    void this.task(async () => {
+      this.restoringRoute = true;
+      this.renderedHash = hash;
+      try {
+        await this.loadRoute(route, initial);
+      } catch (error) {
+        if (this.inAccount && this.dashboard()) this.show('dashboard');
+        else if (this.token) this.show('entry');
+        else this.show('welcome');
+        throw error;
+      } finally {
+        this.restoringRoute = false;
+      }
     });
+  }
+
+  private async loadRoute(route: Route, initial: boolean) {
+    if (route.view === 'welcome' || route.view === 'dashboard') this.invitedGroup = route.invite ?? '';
+    switch (route.view) {
+      case 'welcome':
+        if (this.inAccount && (initial || route.invite)) await this.openDashboard();
+        else if (initial && this.token && !route.invite) {
+          if (sessionStorage.getItem('derang-group-role') === 'owner') await this.openManage();
+          else await this.openGroup();
+        } else this.show('welcome');
+        return;
+      case 'entry':
+      case 'owner-login':
+        this.show(route.view);
+        return;
+      case 'dashboard':
+        if (this.inAccount) await this.openDashboard();
+        else this.show('welcome');
+        return;
+      case 'create':
+        if (!this.inAccount) { this.show('welcome'); return; }
+        await this.loadCategories();
+        return;
+      case 'register':
+        if (route.mode === 'link' && (!this.token || sessionStorage.getItem('derang-group-role') !== 'member')) {
+          this.show('entry');
+          return;
+        }
+        this.identityMode.set(route.mode ?? 'register');
+        this.registrationKey.set('');
+        this.registered.set(false);
+        this.show('register');
+        return;
+    }
+    const id = route.groupId;
+    if (!id) return;
+    const role = route.view === 'manage' ? 'owner' : 'member';
+    if (!this.token || this.currentGroupId !== id || sessionStorage.getItem('derang-group-role') !== role) {
+      if (!this.inAccount) { this.show(role === 'owner' ? 'owner-login' : 'entry'); return; }
+      await this.selectAccountGroup(id,role);
+    }
+    if (route.view === 'manage') await this.openManage();
+    else if (route.view === 'report') await this.loadReport();
+    else if (route.view === 'review' && route.reviewId) await this.loadReview(route.reviewId);
+    else await this.openGroup();
   }
 
   private async request<T>(path: string, body?: object): Promise<T> {
@@ -128,19 +199,33 @@ class App {
     this.busy.set(true);
     try { await action(); }
     catch (error) { this.error.set(error instanceof TypeError ? 'ارتباط با سرور برقرار نشد.' : (error as Error).message); }
-    finally { this.busy.set(false); }
+    finally {
+      this.busy.set(false);
+      const pending = this.pendingRoute;
+      this.pendingRoute = null;
+      if (pending !== null) this.navigateFromHash(pending);
+    }
   }
 
   show(view: View) {
     this.error.set('');
     this.notice.set('');
     this.view.set(view);
+    if (this.pendingRoute !== null) return;
+    const hash = routeHash({view,groupId:this.currentGroupId,reviewId:this.target,invite:this.invitedGroup,mode:this.identityMode()});
+    if (location.hash !== hash) {
+      const url = location.pathname + location.search + hash;
+      if (this.restoringRoute) history.replaceState(null,'',url);
+      else history.pushState(null,'',url);
+    }
+    this.renderedHash = hash;
   }
   login(event: Event, type: 'member' | 'owner') {
     event.preventDefault();
     const fields = new FormData(event.target as HTMLFormElement);
     void this.task(async () => {
       const result = await this.request<{token:string}>('/access/' + type, Object.fromEntries(fields));
+      this.rememberGroup('');
       this.setSession(result.token, type, String(fields.get('groupKey')).replace(/[\s-]/g, '').toUpperCase());
       if (type === 'owner') await this.openManage();
       else await this.openGroup();
@@ -153,14 +238,19 @@ class App {
     sessionStorage.setItem('derang-group-role', role);
     sessionStorage.setItem('derang-group-key', groupKey);
   }
-  openCreate() {
-    void this.task(async () => {
-      this.categories.set(await this.request<{id:string;title:string}[]>('/categories'));
-      this.show('create');
-    });
+  openCreate() { void this.task(() => this.loadCategories()); }
+  private async loadCategories() {
+    this.categories.set(await this.request<{id:string;title:string}[]>('/categories'));
+    this.show('create');
   }
-  private clear() {
+  private rememberGroup(id: string) {
+    this.currentGroupId = id;
+    if (id) sessionStorage.setItem('derang-route-group',id);
+    else sessionStorage.removeItem('derang-route-group');
+  }
+  private clear(destination: View = this.inAccount ? 'dashboard' : 'welcome') {
     this.token = '';
+    this.rememberGroup('');
     sessionStorage.removeItem('derang-group-session');
     sessionStorage.removeItem('derang-group-role');
     this.group.set(null);
@@ -172,19 +262,26 @@ class App {
     this.report.set(null);
     this.form.set(null);
     this.answers.set({});
-    this.show(this.inAccount ? 'dashboard' : 'welcome');
+    this.show(destination);
   }
-  logout() { void this.task(async () => { try { await this.request('/logout', {}); } finally { this.clear(); } }); }
+  logout(destination: View = 'welcome') {
+    void this.task(async () => {
+      try { await this.request('/logout', {}); }
+      finally { this.clear(destination); }
+    });
+  }
 
   private async openGroup() {
     const group = await this.request<GroupPage>('/group');
     this.group.set(group);
+    this.rememberGroup(group.id);
     this.consent.set(group.consent);
     this.show('group');
   }
   backToGroup() { void this.task(() => this.openGroup()); }
   private async openManage() {
     const group = await this.request<Omit<ManagedGroup,'members'> & {members:(Omit<ManagedGroup['members'][number],'joinedAt'> & {joinedAt:string|null})[]}>('/manage');
+    this.rememberGroup(group.id);
     this.managed.set({...group,members:group.members.map(person => ({...person,joinedAt:person.joinedAt ? Date.parse(person.joinedAt) : null}))});
     this.show('manage');
   }
@@ -199,16 +296,15 @@ class App {
       this.notice.set('ترجیحاتت ذخیره شد.');
     });
   }
-  startReview(id: string) {
-    void this.task(async () => {
-      this.form.set(await this.request<Form>('/review/' + id));
-      this.target = id;
-      this.step.set(0);
-      this.answers.set({});
-      this.appreciation = '';
-      this.change = '';
-      this.show('review');
-    });
+  startReview(id: string) { void this.task(() => this.loadReview(id)); }
+  private async loadReview(id: string) {
+    this.form.set(await this.request<Form>('/review/' + id));
+    this.target = id;
+    this.step.set(0);
+    this.answers.set({});
+    this.appreciation = '';
+    this.change = '';
+    this.show('review');
   }
   rate(id: string, score: number) { this.answers.update(answers => ({...answers, [id]: score})); }
   move(step: number) { this.step.set(step); document.getElementById('review-title')?.focus(); }
@@ -220,8 +316,10 @@ class App {
       this.notice.set('بازخوردت ثبت شد.');
     });
   }
-  openReport() {
-    void this.task(async () => { this.report.set(await this.request<Report>('/report')); this.show('report'); });
+  openReport() { void this.task(() => this.loadReport()); }
+  private async loadReport() {
+    this.report.set(await this.request<Report>('/report'));
+    this.show('report');
   }
   generateAnalysis() {
     void this.task(async () => {
@@ -243,7 +341,6 @@ class App {
       this.setSession(result.token, 'owner', result.groupKey);
       this.ownerKey.set(result.ownerKey);
       this.extras.set([]);
-      this.show('manage');
       await this.openManage();
     });
   }
@@ -255,7 +352,6 @@ class App {
   }
   leaveRegistration() {
     this.identityMode.set('register');
-    history.replaceState(null, '', location.pathname + location.search);
     this.invitedGroup = '';
     this.registrationKey.set('');
     this.registered.set(false);
@@ -313,16 +409,19 @@ class App {
   }
   openAccountGroup(id: string, role: 'member' | 'owner', report = false) {
     void this.task(async () => {
-      if (this.token) await this.request('/logout', {}).catch(() => undefined);
-      const result = await this.account<{token:string;groupKey:string}>('open',{id,role});
-      this.ownerKey.set('');
-      this.setSession(result.token,role,result.groupKey);
+      await this.selectAccountGroup(id, role);
       if (role === 'owner') await this.openManage();
-      else if (report) {
-        this.report.set(await this.request<Report>('/report'));
-        this.show('report');
-      } else await this.openGroup();
+      else if (report) await this.loadReport();
+      else await this.openGroup();
     });
+  }
+  private async selectAccountGroup(id: string, role: 'member' | 'owner') {
+    const previous = this.token;
+    const result = await this.account<{token:string;groupKey:string}>('open',{id,role});
+    if (previous) await this.request('/logout', {}).catch(() => undefined);
+    this.ownerKey.set('');
+    this.rememberGroup(id);
+    this.setSession(result.token,role,result.groupKey);
   }
   private async launchGoogle(mode: 'account' | 'register' | 'recover' | 'link', name: string, groupKey: string) {
       const verifier = this.randomHex(32);
@@ -353,7 +452,7 @@ class App {
   }
   inviteLink() {
     const url = new URL(document.baseURI);
-    url.hash = new URLSearchParams({group:this.groupKey()}).toString();
+    url.hash = routeHash({view:'welcome',invite:this.groupKey()});
     return url.href;
   }
   decideMembership(id: string, decision: 'approve' | 'decline' | 'remove') {

@@ -5,14 +5,14 @@
       @case ('welcome') { }
       @case ('dashboard') { <button class="quiet" [disabled]="busy()" (click)="signOutAccount()">خروج</button> }
       @case ('entry') { <button class="quiet" [disabled]="busy()" (click)="inAccount ? refreshDashboard() : show('welcome')">{{ inAccount ? 'میز کار من' : 'صفحهٔ اصلی' }}</button> }
-      @case ('owner-login') { <button class="quiet" [disabled]="busy()" (click)="show('entry')">ورود اعضا با کلید</button> }
+      @case ('owner-login') { <button class="quiet" [disabled]="busy()" (click)="show('entry')">بازگشت به ورود با کلید</button> }
       @case ('register') { <button class="quiet" [disabled]="busy()" (click)="leaveRegistration()">بازگشت</button> }
       @case ('create') { <button class="quiet" [disabled]="busy()" (click)="backToDashboard()">بازگشت به میز کار</button> }
       @default {
         @if (inAccount) {
-          <button class="quiet" [disabled]="busy()" (click)="backToDashboard()">میز کار من</button>
+          <button class="quiet" [disabled]="busy()" (click)="backToDashboard()">بازگشت به میز کار</button>
         } @else {
-          <button class="quiet" [disabled]="busy()" (click)="logout()">خروج</button>
+          <button class="quiet" [disabled]="busy()" (click)="logout(view() === 'manage' ? 'owner-login' : 'entry')">بازگشت به ورود با کلید</button>
         }
       }
     }

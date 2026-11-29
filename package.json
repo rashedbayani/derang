@@ -10,7 +10,7 @@
     "start": "ng serve --proxy-config proxy.json",
     "build": "ng build",
     "api": "node server/index.mjs",
-    "test": "node --test server/api.test.mjs"
+    "test": "node --test server/api.test.mjs src/routes.test.mjs"
   },
   "dependencies": {
     "@angular/core": "20.3.0",
