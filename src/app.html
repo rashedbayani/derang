@@ -26,6 +26,7 @@
       <button class="quiet" [attr.aria-current]="view() === 'dashboard' ? 'page' : null" [disabled]="busy()" (click)="backToDashboard()"><svg class="icon" aria-hidden="true"><use href="#icon-home"></use></svg>میز کار</button>
       <button class="quiet" [attr.aria-current]="view() === 'create' ? 'page' : null" [disabled]="busy()" (click)="openCreate()"><svg class="icon" aria-hidden="true"><use href="#icon-plus"></use></svg>گروه تازه</button>
       <button class="quiet" [disabled]="busy()" (click)="focusJoin()"><svg class="icon" aria-hidden="true"><use href="#icon-join"></use></svg>پیوستن به گروه</button>
+      <button class="quiet" [attr.aria-current]="view() === 'habits' ? 'page' : null" [disabled]="busy()" (click)="openHabits()"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M12 3a9 9 0 0 0-7.5 14L3 22l5-1.6A9 9 0 1 0 12 3Zm-1 13h2v2h-2v-2Zm1-9c2.2 0 3.5 1.2 3.5 3 0 1.4-.8 2.2-1.9 2.9-.5.3-.6.7-.6 1.1h-2c0-1.1.4-1.8 1.3-2.4.8-.5 1.2-.9 1.2-1.6 0-.8-.6-1.2-1.5-1.2s-1.5.5-1.6 1.3h-2C8.5 8.2 9.9 7 12 7Z"/></svg>فقط من؟</button>
     </nav>
   }
   <main class="app-content" id="main-content" tabindex="-1" [attr.aria-busy]="busy()">
@@ -106,6 +107,88 @@
     } @else if (busy()) {
       <div class="skeleton" aria-hidden="true"><span></span><span></span><span></span></div>
     }
+  }
+
+  @if (view() === 'habits') {
+    <section class="panel feature-card dashboard-feature">
+      <div>
+        <h1>فقط من اینجوری‌ام؟</h1>
+        <p>یه عادت یا ویژگی از خودت بگو و ببین بقیه چه حسی بهش دارن.</p>
+      </div>
+      <img class="organic-art" src="design/conversation.svg" alt="" aria-hidden="true">
+    </section>
+    <div class="bento habits-layout">
+      <section class="panel dashboard-join habits-compose bento-side">
+        <h2>از عادتت بگو</h2>
+        <form (submit)="publishHabit($event)">
+          <label for="habit-body">چی کار می‌کنی که فکر می‌کنی فقط خودت اینجوری‌ای؟</label>
+          <textarea id="habit-body" name="body" required maxlength="280" aria-describedby="habit-privacy"></textarea>
+          <p class="muted" id="habit-privacy">اسم یا جزئیاتی که هویتت رو مشخص می‌کنه ننویس. نوشته بعد از تأیید مدیر، بدون نام منتشر می‌شه.</p>
+          <button class="secondary" [disabled]="busy()">ارسال برای بررسی</button>
+        </form>
+      </section>
+
+      <section class="bento-main habits-stream" aria-label="نوشته‌ها">
+        <div class="habit-tabs" aria-label="نمایش نوشته‌ها">
+          <button type="button" class="quiet" [disabled]="busy()" [attr.aria-pressed]="habitTab() === 'feed'" (click)="openHabits('feed')">نوشته‌ها</button>
+          <button type="button" class="quiet" [disabled]="busy()" [attr.aria-pressed]="habitTab() === 'mine'" (click)="openHabits('mine')">نوشته‌های من</button>
+          @if (habitModerator()) {
+            <button type="button" class="quiet" [disabled]="busy()" [attr.aria-pressed]="habitTab() === 'moderation'" (click)="openHabits('moderation')">در انتظار بررسی</button>
+          }
+        </div>
+
+        @for (post of habits(); track post.id) {
+          <article class="panel habit-post">
+            @if (habitTab() === 'mine') {
+              <span class="status" [class.pending]="post.status === 'pending'" [class.declined]="post.status === 'declined'">
+                {{ post.status === 'approved' ? 'منتشر شده' : post.status === 'pending' ? 'در انتظار تأیید' : 'رد شده' }}
+              </span>
+            }
+            <p class="habit-body" dir="auto">{{ post.body }}</p>
+            @if (habitTab() === 'moderation') {
+              <div class="actions">
+                <button class="primary" [disabled]="busy()" (click)="moderateHabit(post.id,'approved')">تأیید و انتشار</button>
+                <button class="quiet danger" [disabled]="busy()" (click)="moderateHabit(post.id,'declined')">رد نوشته</button>
+              </div>
+            } @else if (post.results; as results) {
+              @let total = reactionTotal(results);
+              <div class="habit-results">
+                <p class="muted">{{ format.format(total) }} واکنش</p>
+                @for (option of habitOptions; track option.id) {
+                  <div class="habit-result">
+                    <div class="result-heading">
+                      <span>{{ option.label }} @if (post.reaction === option.id) { <small> · رأی تو</small> }</span>
+                      <strong>{{ formatPercent.format(results[option.id] / total) }}</strong>
+                    </div>
+                    <meter [attr.aria-label]="option.label" min="0" [max]="total" [value]="results[option.id]"></meter>
+                  </div>
+                }
+              </div>
+            } @else if (post.status === 'approved') {
+              @if (post.mine || post.reaction) {
+                <p class="muted">نتیجه با حداقل سه واکنش نمایش داده می‌شه.</p>
+              } @else {
+                <div class="habit-reactions">
+                  @for (option of habitOptions; track option.id) {
+                    <button class="quiet" [disabled]="busy()" (click)="voteOnHabit(post.id,option.id)">{{ option.label }}</button>
+                  }
+                </div>
+                <p class="muted">یک گزینه رو انتخاب کن تا نتیجه برات باز بشه.</p>
+              }
+            }
+          </article>
+        } @empty {
+          <div class="empty-state"><p>{{ habitTab() === 'moderation' ? 'نوشته‌ای برای بررسی نیست.' : 'هنوز نوشته‌ای اینجا نیست.' }}</p></div>
+        }
+
+        @if (habitPage() > 0 || moreHabits()) {
+          <div class="actions">
+            @if (habitPage() > 0) { <button class="quiet" [disabled]="busy()" (click)="openHabits(habitTab(),habitPage()-1)">صفحهٔ قبل</button> }
+            @if (moreHabits()) { <button class="quiet" [disabled]="busy()" (click)="openHabits(habitTab(),habitPage()+1)">صفحهٔ بعد</button> }
+          </div>
+        }
+      </section>
+    </div>
   }
 
   @if (view() === 'entry' || view() === 'owner-login') {

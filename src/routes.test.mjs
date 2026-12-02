@@ -24,3 +24,7 @@ test('unknown paths fall back to the homepage', () => {
     assert.deepEqual(readRoute(hash),{view:'welcome'});
   }
 });
+
+test('the anonymous habits feed has a shareable route', () => {
+  assert.deepEqual(readRoute(routeHash({view:'habits'})),{view:'habits'});
+});

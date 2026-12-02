@@ -124,6 +124,20 @@ Deno.serve(async req => {
     const body = post ? await readBody(req) : {};
     if (!body) return reject("فرمت درخواست معتبر نیست.",400);
     if (get && path === "/categories") return send(extras.map(({id,title}) => ({id,title})));
+    if (post && path === "/habits") {
+      const user = await verifiedGoogleUser(clean(body.googleToken,8192));
+      if (!user) return reject("برای ادامه دوباره با گوگل وارد شو.",401);
+      const {action,listing,id,reaction,decision} = body;
+      const offset = Number.isSafeInteger(body.offset) && body.offset >= 0 ? body.offset : 0;
+      const response = await fetch(url+"/rest/v1/rpc/derang_habit_request",{
+        method:"POST",headers:{apikey:secret,Authorization:"Bearer "+secret,"Content-Type":"application/json"},
+        body:JSON.stringify({viewer:user.id,payload:{action,listing,id,reaction,decision,offset,
+          body:typeof body.body === "string" ? body.body.trim() : null}}),signal:AbortSignal.timeout(12000)
+      });
+      if (!response.ok) throw new Error("Habits database request failed");
+      const result = await response.json();
+      return result.status ? reject(result.message ?? "این درخواست برایت در دسترس نیست.",result.status) : send(result);
+    }
     if (post && path === "/account") {
       const user = await verifiedGoogleUser(clean(body.googleToken,8192));
       if (!user) return reject("برای ادامه دوباره با گوگل وارد شو.",401);

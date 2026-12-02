@@ -8,6 +8,13 @@ type Friend = { id: string; name: string; done: number };
 type Group = { id: string; name: string; open: boolean; deadline: number };
 type AccountGroup = Group & {owner:boolean; membership:'approved'|'pending'|'declined'|null; feedbackCount:number|null};
 type Dashboard = {name:string; groups:AccountGroup[]};
+type HabitTab = 'feed' | 'mine' | 'moderation';
+type Reaction = 'same' | 'odd' | 'relate' | 'try';
+type HabitPost = {
+  id:string; body:string; status:'pending'|'approved'|'declined'; mine:boolean;
+  reaction:Reaction|null; results:Record<Reaction,number>|null;
+};
+type HabitPage = {posts:HabitPost[]; moderator:boolean};
 type GroupPage = Group & { me: string; consent: string[]; canChangeConsent: boolean; emailLinked?: boolean; friends: Friend[] };
 type Form = { name: string; categories: Category[]; text: boolean };
 type Report = { analysis?: string | null; analysisAvailable?: boolean; name: string; report: Category<Question & { score: number | null; count: number | null }>[]; comments: Record<string, string[]> };
@@ -20,6 +27,17 @@ type ManagedGroup = Group & { members: (Pick<Friend, 'id' | 'name'> & {approved:
 })
 class App {
   readonly view = signal<View>('welcome');
+  readonly habits = signal<HabitPost[]>([]);
+  readonly habitTab = signal<HabitTab>('feed');
+  readonly habitPage = signal(0);
+  readonly moreHabits = signal(false);
+  readonly habitModerator = signal(false);
+  readonly habitOptions: {id:Reaction; label:string}[] = [
+    {id:'same',label:'منم همین‌طورم'},
+    {id:'odd',label:'برام غیرمعمول بود'},
+    {id:'relate',label:'انجامش نمی‌دم، ولی درکش می‌کنم'},
+    {id:'try',label:'جالبه، منم امتحانش می‌کنم'},
+  ];
   readonly dashboard = signal<Dashboard | null>(null);
   private accountToken = sessionStorage.getItem('derang-account-token') ?? '';
   get inAccount() { return !!this.accountToken; }
@@ -56,6 +74,7 @@ class App {
     frequency: ['هرگز','به‌ندرت','گاهی','اغلب','تقریباً همیشه'],
   };
   readonly format = new Intl.NumberFormat('fa-IR');
+  readonly formatPercent = new Intl.NumberFormat('fa-IR',{style:'percent',maximumFractionDigits:0});
   readonly dates = new Intl.DateTimeFormat('fa-IR', {dateStyle:'medium', timeStyle:'short', timeZone:'Asia/Tehran'});
   appreciation = '';
   change = '';
@@ -145,6 +164,10 @@ class App {
       case 'owner-login':
         this.show(route.view);
         return;
+      case 'habits':
+        if (this.inAccount) await this.loadHabits('feed',0);
+        else this.show('welcome');
+        return;
       case 'dashboard':
         if (this.inAccount) await this.openDashboard();
         else this.show('welcome');
@@ -185,7 +208,7 @@ class App {
       headers: { ...(body === undefined ? {} : {'Content-Type':'application/json'}), ...(this.token ? {Authorization:'Bearer ' + this.token} : {}) },
       body: body === undefined ? undefined : JSON.stringify(body),
     });
-    if (response.status === 401 && path === '/account') this.signOutAccount();
+    if (response.status === 401 && ['/account','/habits'].includes(path)) this.signOutAccount();
     else if (response.status === 401 && this.view() !== 'register' && !path.startsWith('/access/')) this.clear();
     const result = await response.json().catch(() => null);
     if (!response.ok) throw new Error(result?.message ?? 'سرور در دسترس نیست.');
@@ -315,7 +338,7 @@ class App {
     });
   }
   showAccountNavigation() {
-    return this.inAccount && ['dashboard','create','group','manage','report'].includes(this.view());
+    return this.inAccount && ['dashboard','create','group','manage','report','habits'].includes(this.view());
   }
   focusMain() { document.getElementById('main-content')?.focus(); }
   focusJoin() {
@@ -399,6 +422,53 @@ class App {
   private account<T>(action: string, fields: object = {}) {
     return this.request<T>('/account',{...fields,action,googleToken:this.accountToken});
   }
+  private habitRequest<T>(action:string, fields:object = {}) {
+    return this.request<T>('/habits',{...fields,action,googleToken:this.accountToken});
+  }
+  openHabits(tab:HabitTab = 'feed', page = 0) {
+    void this.task(() => this.loadHabits(tab,page));
+  }
+  private async loadHabits(tab:HabitTab, page:number) {
+    const result = await this.habitRequest<HabitPage>('list',{listing:tab,offset:page*20});
+    this.habitTab.set(tab);
+    this.habitPage.set(page);
+    this.habitModerator.set(result.moderator);
+    this.moreHabits.set(result.posts.length > 20);
+    this.habits.set(result.posts.slice(0,20));
+    this.show('habits');
+  }
+  publishHabit(event:Event) {
+    event.preventDefault();
+    const form = event.target as HTMLFormElement;
+    const body = String(new FormData(form).get('body') ?? '').trim();
+    if (!body) {
+      this.error.set('اول عادتت رو بنویس.');
+      return;
+    }
+    void this.task(async () => {
+      await this.habitRequest('create',{body});
+      form.reset();
+      await this.loadHabits('mine',0);
+      this.notice.set('نوشته‌ات ثبت شد و منتظر تأییده.');
+    });
+  }
+  voteOnHabit(id:string,reaction:Reaction) {
+    void this.task(async () => {
+      await this.habitRequest('vote',{id,reaction});
+      await this.loadHabits(this.habitTab(),this.habitPage());
+      this.notice.set('رأی‌ات ثبت شد.');
+    });
+  }
+  moderateHabit(id:string,decision:'approved'|'declined') {
+    void this.task(async () => {
+      await this.habitRequest('moderate',{id,decision});
+      await this.loadHabits('moderation',0);
+      this.notice.set(decision === 'approved' ? 'نوشته منتشر شد.' : 'نوشته رد شد.');
+    });
+  }
+  reactionTotal(results:Record<Reaction,number>) {
+    return Object.values(results).reduce((sum,value) => sum + value,0);
+  }
   private async openDashboard() {
     const page = await this.account<Dashboard>('list');
     this.dashboard.set(page);
@@ -409,6 +479,8 @@ class App {
     this.accountToken = '';
     sessionStorage.removeItem('derang-account-token');
     this.dashboard.set(null);
+    this.habits.set([]);
+    this.habitModerator.set(false);
     this.clear();
   }
   backToDashboard() {
