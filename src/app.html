@@ -4,7 +4,8 @@
   <div class="container header-inner">
     <div class="brand"><span class="brand-mark" aria-hidden="true"></span>درنگ</div>
     @switch (view()) {
-      @case ('welcome') { }
+      @case ('welcome') { <button class="quiet" [disabled]="busy()" (click)="openPublicPosts()">نوشته‌ها</button> }
+      @case ('posts') { <button class="quiet" [disabled]="busy()" (click)="show('welcome')">صفحهٔ اصلی</button> }
       @case ('dashboard') { <button class="quiet" [disabled]="busy()" (click)="signOutAccount()">خروج</button> }
       @case ('entry') { <button class="quiet" [disabled]="busy()" (click)="inAccount ? refreshDashboard() : show('welcome')">{{ inAccount ? 'میز کار من' : 'صفحهٔ اصلی' }}</button> }
       @case ('owner-login') { <button class="quiet" [disabled]="busy()" (click)="show('entry')"><svg class="icon" aria-hidden="true"><use href="#icon-back"></use></svg>بازگشت به ورود با کلید</button> }
@@ -33,24 +34,81 @@
   @if (error()) { <div class="feedback error" role="alert">{{ error() }}</div> }
   @if (notice()) { <div class="feedback success" role="status"><svg class="icon" aria-hidden="true"><use href="#icon-check"></use></svg>{{ notice() }}</div> }
 
-  @if (busy() && view() === 'welcome') {
-    <div class="auth-layout" role="status" aria-label="در حال آماده‌سازی صفحه">
-      <div class="skeleton" aria-hidden="true"><span></span><span></span><span></span></div>
-      <div class="auth-art" aria-hidden="true"><img class="organic-art" src="design/conversation.svg" alt="" decoding="async"></div>
-    </div>
-  } @else if (view() === 'welcome') {
-    <div class="auth-layout">
-    <section class="welcome">
-      <h1>{{ invitedGroup ? 'دعوت به یک گروه' : 'خودت را از نگاه دوستات ببین' }}</h1>
-      @if (invitedGroup) { <p class="muted">با گوگل وارد شو تا درخواست عضویت بدی.</p> }
-      <div class="welcome-actions">
-        <button class="primary" [disabled]="busy() || googleEnabled() !== true" (click)="signInGoogle()">ورود با گوگل</button>
-        <button class="text-button" [disabled]="busy()" (click)="show('entry')">ورود با کلید قبلی</button>
+  @if (view() === 'welcome') {
+    <section class="landing-hero">
+      <derang-magnet-lines class="hero-field" aria-hidden="true"/>
+      <div class="hero-content">
+        <h1>{{ invitedGroup ? 'به یک جمع دعوت شدی.' : 'خودت رو از نگاه دوستات ببین.' }}</h1>
+        <p>{{ invitedGroup ? 'با گوگل وارد شو تا درخواست عضویت بدی.' : 'بازخورد ناشناس، بین دوست‌ها.' }}</p>
+        <div class="actions">
+          @if (inAccount) {
+            <button class="primary" [disabled]="busy()" (click)="refreshDashboard()">میز کار من</button>
+          } @else {
+            <button class="primary" [disabled]="busy() || googleEnabled() !== true" (click)="signInGoogle()">ورود با گوگل</button>
+          }
+          <button class="quiet" [disabled]="busy()" (click)="show('entry')">ورود با کلید</button>
+        </div>
+        @if (configured() === false) { <p class="feedback">اتصال سرور هنوز تنظیم نشده است.</p> }
       </div>
-      @if (configured() === false) { <p class="feedback">اتصال سرور هنوز تنظیم نشده است.</p> }
     </section>
-      <div class="auth-art" aria-hidden="true"><img class="organic-art" src="design/conversation.svg" alt="" aria-hidden="true" decoding="async"></div>
-    </div>
+
+    <section class="landing-posts" aria-labelledby="landing-posts-title">
+      <div class="section-title">
+        <h2 id="landing-posts-title">فقط من اینجوری‌ام؟</h2>
+        <button class="quiet" [disabled]="busy()" (click)="openPublicPosts()">همهٔ نوشته‌ها <span aria-hidden="true">←</span></button>
+      </div>
+      @if (publicPreview(); as posts) {
+        @if (posts.length) {
+          <div class="drift-stage">
+            <div class="drift-wall">
+              @for (post of posts; track post.id) {
+                <article class="drift-card">
+                  <span class="quote-mark" aria-hidden="true">“</span>
+                  <p dir="auto">{{ post.body }}</p>
+                </article>
+              }
+            </div>
+          </div>
+        } @else {
+          <p class="empty-state">هنوز نوشته‌ای منتشر نشده.</p>
+        }
+      } @else if (previewUnavailable()) {
+        <p class="muted">نوشته‌ها فعلاً در دسترس نیستن.</p>
+      } @else {
+        <p class="muted" role="status">داریم نوشته‌ها رو آماده می‌کنیم…</p>
+      }
+    </section>
+  }
+
+  @if (view() === 'posts') {
+    <section class="page-heading public-posts-heading">
+      <h1>فقط من اینجوری‌ام؟</h1>
+      <p class="muted">عادت‌هایی که بدون نام به اشتراک گذاشته شدن.</p>
+      <div class="actions">
+        @if (inAccount) {
+          <button class="primary" [disabled]="busy()" (click)="openHabits()">رأی دادن و نوشتن</button>
+        } @else {
+          <button class="primary" [disabled]="busy() || googleEnabled() !== true" (click)="signInGoogle()">برای رأی دادن وارد شو</button>
+        }
+      </div>
+    </section>
+    @if (busy() && !publicPosts().length) {
+      <p role="status" class="muted">داریم نوشته‌ها رو می‌گیریم…</p>
+    } @else {
+      <div class="public-post-grid" aria-label="نوشته‌های منتشرشده">
+        @for (post of publicPosts(); track post.id) {
+          <article class="drift-card"><span class="quote-mark" aria-hidden="true">“</span><p dir="auto">{{ post.body }}</p></article>
+        } @empty {
+          @if (!error()) { <p class="empty-state">هنوز نوشته‌ای اینجا نیست.</p> }
+        }
+      </div>
+    }
+    @if (publicPage() > 0 || morePublicPosts()) {
+      <div class="actions">
+        @if (publicPage() > 0) { <button class="quiet" [disabled]="busy()" (click)="openPublicPosts(publicPage()-1)">صفحهٔ قبل</button> }
+        @if (morePublicPosts()) { <button class="quiet" [disabled]="busy()" (click)="openPublicPosts(publicPage()+1)">صفحهٔ بعد</button> }
+      </div>
+    }
   }
 
   @if (view() === 'dashboard') {
@@ -64,7 +122,7 @@
           <button class="quiet" [disabled]="busy()" (click)="refreshDashboard()">به‌روزرسانی گروه‌ها</button>
         </div>
         </div>
-        <img class="organic-art" src="design/conversation.svg" alt="" aria-hidden="true" decoding="async">
+
       </section>
       <section class="panel dashboard-stats bento-side" aria-label="خلاصهٔ فعالیت">
         <p class="stat"><strong>{{ format.format(page.groups.length) }}</strong> گروه</p>
@@ -98,7 +156,7 @@
             </div>
           </section>
         } @empty {
-          <div class="empty-state"><img class="organic-art" src="design/conversation.svg" alt="" aria-hidden="true" decoding="async"><p>هنوز گروهی در میز کارت نیست. یه گروه بساز یا با کلید به جمع دوست‌هات بپیوند.</p></div>
+          <div class="empty-state"><p>هنوز گروهی در میز کارت نیست. یه گروه بساز یا با کلید به جمع دوست‌هات بپیوند.</p></div>
         }
         </div>
         <div class="actions"><button class="text-button" [disabled]="busy()" (click)="show('entry')">دسترسی به گروه‌های قبلی با کلید</button></div>
@@ -115,7 +173,7 @@
         <h1>فقط من اینجوری‌ام؟</h1>
         <p>یه عادت یا ویژگی از خودت بگو و ببین بقیه چه حسی بهش دارن.</p>
       </div>
-      <img class="organic-art" src="design/conversation.svg" alt="" aria-hidden="true">
+
     </section>
     <div class="bento habits-layout">
       <section class="panel dashboard-join habits-compose bento-side">
@@ -123,7 +181,7 @@
         <form (submit)="publishHabit($event)">
           <label for="habit-body">چی کار می‌کنی که فکر می‌کنی فقط خودت اینجوری‌ای؟</label>
           <textarea id="habit-body" name="body" required maxlength="280" aria-describedby="habit-privacy"></textarea>
-          <p class="muted" id="habit-privacy">اسم یا جزئیاتی که هویتت رو مشخص می‌کنه ننویس. نوشته بعد از تأیید مدیر، بدون نام منتشر می‌شه.</p>
+          <p class="muted" id="habit-privacy">اسم یا جزئیاتی که هویتت رو مشخص می‌کنه ننویس. نوشته بعد از تأیید مدیر، بدون نام برای همه قابل دیدنه.</p>
           <button class="secondary" [disabled]="busy()">ارسال برای بررسی</button>
         </form>
       </section>
@@ -220,7 +278,7 @@
         }
         @if (configured() === false) { <p class="feedback">اتصال سرور هنوز تنظیم نشده است.</p> }
     </section>
-      <div class="auth-art" aria-hidden="true"><img class="organic-art" src="design/conversation.svg" alt="" aria-hidden="true" decoding="async"></div>
+
     </div>
   }
 
@@ -275,7 +333,7 @@
               @if (friend.done) { <span class="status">ثبت شد</span> }
               @else { <button class="quiet" [disabled]="busy()" (click)="startReview(friend.id)">شروع بازخورد</button> }
             </article>
-          } @empty { <div class="empty-state"><img class="organic-art" src="design/conversation.svg" alt="" aria-hidden="true" decoding="async"><p>هنوز دوست دیگه‌ای در این گروه نیست.</p></div> }
+          } @empty { <div class="empty-state"><p>هنوز دوست دیگه‌ای در این گروه نیست.</p></div> }
         </div>
         @if (g.canChangeConsent) {
           <details class="panel settings"><summary>بخش‌های اختیاری بازخورد برای من</summary>
@@ -378,7 +436,7 @@
       <section class="panel" [class.bento-side]="result.analysis || result.analysisAvailable" [class.bento-full]="!result.analysis && !result.analysisAvailable">
         <h2>نتیجه‌های قابل نمایش</h2>
         <p class="stat"><strong>{{ format.format(visibleResults(result)) }}</strong> پرسش</p>
-        @if (!visibleResults(result)) { <div class="empty-state"><img class="organic-art" src="design/conversation.svg" alt="" aria-hidden="true" decoding="async"><p>هنوز برای نمایش امتیازها پاسخ کافی ثبت نشده.</p></div> }
+        @if (!visibleResults(result)) { <div class="empty-state"><p>هنوز برای نمایش امتیازها پاسخ کافی ثبت نشده.</p></div> }
       </section>
         @for (category of result.report; track category.id) {
           <section class="report-section bento-half"><h2>{{ category.title }}</h2>
@@ -411,7 +469,7 @@
   }
 
   @if (view() === 'create') {
-    <section class="page-heading panel feature-card dashboard-feature"><div><h1>ساخت گروه تازه</h1></div><img class="organic-art" src="design/conversation.svg" alt="" aria-hidden="true" decoding="async"></section>
+    <section class="page-heading panel feature-card dashboard-feature"><div><h1>ساخت گروه تازه</h1></div></section>
     <section class="panel questionnaire">
       <form (submit)="createGroup($event)">
         <label for="group-name">نام گروه</label>

@@ -1,4 +1,4 @@
-export type View = 'welcome' | 'dashboard' | 'entry' | 'owner-login' | 'create' | 'group' | 'review' | 'report' | 'manage' | 'register' | 'habits';
+export type View = 'welcome' | 'dashboard' | 'entry' | 'owner-login' | 'create' | 'group' | 'review' | 'report' | 'manage' | 'register' | 'habits' | 'posts';
 export type IdentityMode = 'register' | 'recover' | 'link';
 
 export type Route = {
@@ -7,6 +7,7 @@ export type Route = {
   reviewId?: string;
   invite?: string;
   mode?: IdentityMode;
+  page?: number;
 };
 
 const uuid = /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i;
@@ -19,6 +20,10 @@ export function readRoute(hash: string): Route {
   const [path,query] = fragment.split('?',2);
   const invite = new URLSearchParams(query).get('group') ?? '';
   switch (path) {
+    case '/posts': {
+      const page = Number(new URLSearchParams(query).get('page') ?? 0);
+      return {view:'posts',page:Number.isSafeInteger(page) && page >= 0 && page <= 10000 ? page : 0};
+    }
     case '/habits': return {view:'habits'};
     case '/dashboard': return {view:'dashboard',invite:groupKey.test(invite) ? invite : undefined};
     case '/join': return {view:'welcome',invite:groupKey.test(invite) ? invite : undefined};
@@ -41,6 +46,7 @@ export function routeHash(route: Route): string {
   const invite = route.invite && groupKey.test(route.invite) ? '?group=' + route.invite : '';
   switch (route.view) {
     case 'welcome': return invite ? '#/join' + invite : '';
+    case 'posts': return '#/posts' + (route.page ? '?page=' + route.page : '');
     case 'habits': return '#/habits';
     case 'dashboard': return '#/dashboard' + invite;
     case 'entry': return '#/sign-in/keys';

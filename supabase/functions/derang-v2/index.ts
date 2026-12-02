@@ -120,6 +120,16 @@ Deno.serve(async req => {
   const get = req.method === "GET";
   const token = req.headers.get("authorization")?.match(/^Bearer (.{1,4096})$/i)?.[1] ?? "";
   try {
+    if (get && path === "/public-posts") {
+      const requested = Number(new URL(req.url).searchParams.get("page") ?? 0);
+      const page = Number.isSafeInteger(requested) && requested >= 0 && requested <= 10000 ? requested : 0;
+      const response = await fetch(url+"/rest/v1/rpc/derang_public_habits",{
+        method:"POST",headers:{apikey:secret,Authorization:"Bearer "+secret,"Content-Type":"application/json"},
+        body:JSON.stringify({page_number:page}),signal:AbortSignal.timeout(12000)
+      });
+      if (!response.ok) throw new Error("Public posts request failed");
+      return send(await response.json());
+    }
     if (get && path === "/health") return send(await rpc("health"));
     const body = post ? await readBody(req) : {};
     if (!body) return reject("فرمت درخواست معتبر نیست.",400);

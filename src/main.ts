@@ -1,5 +1,6 @@
 import { ChangeDetectionStrategy, Component, signal, provideZonelessChangeDetection } from '@angular/core';
 import { bootstrapApplication } from '@angular/platform-browser';
+import { MagnetLines } from './magnet-lines';
 
 import { readRoute, routeHash, type View, type Route } from './routes';
 type Question = { id: string; prompt: string; scale: 'frequency' | 'extent' };
@@ -8,6 +9,7 @@ type Friend = { id: string; name: string; done: number };
 type Group = { id: string; name: string; open: boolean; deadline: number };
 type AccountGroup = Group & {owner:boolean; membership:'approved'|'pending'|'declined'|null; feedbackCount:number|null};
 type Dashboard = {name:string; groups:AccountGroup[]};
+type PublicPost = {id:string;body:string};
 type HabitTab = 'feed' | 'mine' | 'moderation';
 type Reaction = 'same' | 'odd' | 'relate' | 'try';
 type HabitPost = {
@@ -24,9 +26,15 @@ type ManagedGroup = Group & { members: (Pick<Friend, 'id' | 'name'> & {approved:
   selector: 'derang-app',
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './app.html',
+  imports: [MagnetLines],
 })
 class App {
   readonly view = signal<View>('welcome');
+  readonly publicPreview = signal<PublicPost[] | null>(null);
+  readonly previewUnavailable = signal(false);
+  readonly publicPosts = signal<PublicPost[]>([]);
+  readonly publicPage = signal(0);
+  readonly morePublicPosts = signal(false);
   readonly habits = signal<HabitPost[]>([]);
   readonly habitTab = signal<HabitTab>('feed');
   readonly habitPage = signal(0);
@@ -164,6 +172,9 @@ class App {
       case 'owner-login':
         this.show(route.view);
         return;
+      case 'posts':
+        await this.loadPublicPosts(route.page ?? 0);
+        return;
       case 'habits':
         if (this.inAccount) await this.loadHabits('feed',0);
         else this.show('welcome');
@@ -233,9 +244,12 @@ class App {
   show(view: View) {
     this.error.set('');
     this.notice.set('');
+    const changed = this.view() !== view;
     this.view.set(view);
+    if (changed) window.scrollTo(0,0);
+    if (view === 'welcome' && this.publicPreview() === null && !this.previewUnavailable()) void this.loadPreview();
     if (this.pendingRoute !== null) return;
-    const hash = routeHash({view,groupId:this.currentGroupId,reviewId:this.target,invite:this.invitedGroup,mode:this.identityMode()});
+    const hash = routeHash({view,groupId:this.currentGroupId,reviewId:this.target,invite:this.invitedGroup,mode:this.identityMode(),page:this.publicPage()});
     if (location.hash !== hash) {
       const url = location.pathname + location.search + hash;
       if (this.restoringRoute) history.replaceState(null,'',url);
@@ -422,6 +436,24 @@ class App {
   private account<T>(action: string, fields: object = {}) {
     return this.request<T>('/account',{...fields,action,googleToken:this.accountToken});
   }
+  private async loadPreview() {
+    try {
+      const posts = await this.request<PublicPost[]>('/public-posts');
+      this.publicPreview.set(posts.slice(0,6));
+    } catch { this.previewUnavailable.set(true); }
+  }
+  openPublicPosts(page = 0) { void this.task(() => this.loadPublicPosts(page)); }
+  private async loadPublicPosts(page:number) {
+    this.publicPage.set(page);
+    this.publicPosts.set([]);
+    this.morePublicPosts.set(false);
+    this.show('posts');
+    const posts = await this.request<PublicPost[]>('/public-posts?page=' + page);
+    this.publicPosts.set(posts.slice(0,12));
+    this.morePublicPosts.set(posts.length > 12);
+    window.scrollTo(0,0);
+  }
+
   private habitRequest<T>(action:string, fields:object = {}) {
     return this.request<T>('/habits',{...fields,action,googleToken:this.accountToken});
   }

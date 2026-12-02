@@ -28,3 +28,9 @@ test('unknown paths fall back to the homepage', () => {
 test('the anonymous habits feed has a shareable route', () => {
   assert.deepEqual(readRoute(routeHash({view:'habits'})),{view:'habits'});
 });
+
+test('public posts support pagination and sanitize invalid page numbers', () => {
+  assert.deepEqual(readRoute(routeHash({view:'posts',page:2})),{view:'posts',page:2});
+  assert.deepEqual(readRoute('#/posts?page=-1'),{view:'posts',page:0});
+  assert.deepEqual(readRoute('#/posts'),{view:'posts',page:0});
+});
