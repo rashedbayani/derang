@@ -34,7 +34,7 @@ class App {
     [7, 9, 3, 11, 6, 8],
     [10, 4, 1, 12, 9, 5, 2, 11],
   ];
-  readonly heroFaces = signal<Record<number, string>>({});
+  readonly heroFaces = signal<Partial<Record<number, string>>>({});
   private heroFacesRequested = false;
 
   private loadHeroFaces() {
