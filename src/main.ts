@@ -9,7 +9,7 @@ type Friend = { id: string; name: string; done: number };
 type Group = { id: string; name: string; open: boolean; deadline: number };
 type AccountGroup = Group & {owner:boolean; membership:'approved'|'pending'|'declined'|null; feedbackCount:number|null};
 type Dashboard = {name:string; groups:AccountGroup[]};
-type PublicPost = {id:string;body:string};
+type PublicPost = {id:string;body:string;popularity?: 1 | 2 | 3};
 type HabitTab = 'feed' | 'mine' | 'moderation';
 type Reaction = 'same' | 'odd' | 'relate' | 'try';
 type HabitPost = {
@@ -490,10 +490,13 @@ class App {
     this.publicPosts.set([]);
     this.morePublicPosts.set(false);
     this.show('posts');
+    await this.refreshPublicPosts(page);
+    window.scrollTo(0,0);
+  }
+  private async refreshPublicPosts(page:number) {
     const posts = await this.request<PublicPost[]>('/public-posts?page=' + page);
     this.publicPosts.set(posts.slice(0,12));
     this.morePublicPosts.set(posts.length > 12);
-    window.scrollTo(0,0);
   }
 
   private habitRequest<T>(action:string, fields:object = {}) {
@@ -542,7 +545,10 @@ class App {
       if (this.focusedPost()?.id !== post.id) return;
       this.focusedHabit.set({...post, reaction});
       this.postNotice.set('رأی‌ات ثبت شد.');
-      await this.refreshFocusedHabit(post.id);
+      await Promise.all([
+        this.refreshFocusedHabit(post.id),
+        this.view() === 'posts' ? this.refreshPublicPosts(this.publicPage()) : Promise.resolve(),
+      ]);
     });
   }
   openHabits(tab:HabitTab = 'feed', page = 0) {

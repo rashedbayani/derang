@@ -162,9 +162,9 @@
     @if (busy() && !publicPosts().length) {
       <p role="status" class="muted">داریم نوشته‌ها رو می‌گیریم…</p>
     } @else {
-      <div class="public-post-grid" aria-label="نوشته‌های منتشرشده">
+      <div class="public-post-grid posts-mosaic" aria-label="نوشته‌های منتشرشده">
         @for (post of publicPosts(); track post.id) {
-          <button type="button" class="drift-card post-card-trigger" (click)="openPost(post)"><span class="quote-mark" aria-hidden="true">“</span><span class="post-card-body" dir="auto">{{ post.body }}</span></button>
+          <button type="button" class="drift-card post-card-trigger" [attr.data-popularity]="post.popularity ?? 1" (click)="openPost(post)"><span class="quote-mark" aria-hidden="true">“</span><span class="post-card-body" dir="auto">{{ post.body }}</span></button>
         } @empty {
           @if (!error()) { <p class="empty-state">هنوز نوشته‌ای اینجا نیست.</p> }
         }
