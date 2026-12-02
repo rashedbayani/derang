@@ -29,6 +29,15 @@ type ManagedGroup = Group & { members: (Pick<Friend, 'id' | 'name'> & {approved:
   imports: [MagnetLines],
 })
 class App {
+  readonly heroPortraitRings = [
+    [1, 2, 4, 5, 3, 6],
+    [7, 9, 2, 11, 6, 4, 5, 8],
+    [10, 4, 1, 12, 9, 5, 2, 6, 11, 3],
+    [11, 3, 7, 6, 8, 2, 10, 1, 4, 12, 5, 9],
+    [2, 8, 12, 7, 6, 10, 3, 11, 5, 1, 9, 4],
+  ].map(ring => ring.map(id => 'portraits/' + String(id).padStart(2, '0') + '.webp'));
+
+
   readonly view = signal<View>('welcome');
   readonly publicPreview = signal<PublicPost[] | null>(null);
   readonly previewUnavailable = signal(false);
