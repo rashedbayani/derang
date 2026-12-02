@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, signal, provideZonelessChangeDetection } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, signal, provideZonelessChangeDetection } from '@angular/core';
 import { bootstrapApplication } from '@angular/platform-browser';
 import { MagnetLines } from './magnet-lines';
 
@@ -40,6 +40,28 @@ class App {
 
   readonly view = signal<View>('welcome');
   readonly publicPreview = signal<PublicPost[] | null>(null);
+  readonly wallPaused = signal(false);
+  readonly driftColumns = computed(() => {
+    const posts = this.publicPreview() ?? [];
+    if (!posts.length) return [];
+    const count = Math.min(5, Math.max(3, posts.length));
+    return Array.from({length: count}, (_, column) => {
+      const matches = posts.filter((_, index) => index % count === column);
+      const tiles = matches.length ? matches : [posts[column % posts.length]];
+      return Array.from({length: Math.ceil(6 / tiles.length) * tiles.length}, (_, index) =>
+        tiles[index % tiles.length]);
+    });
+  });
+  moveDriftWall(event: PointerEvent, wall: HTMLElement) {
+    if (event.pointerType !== 'mouse') return;
+    const rect = wall.getBoundingClientRect();
+    wall.style.setProperty('--pointer-x', ((event.clientX - rect.left) / rect.width - .5) * 5 + 'deg');
+    wall.style.setProperty('--pointer-y', ((event.clientY - rect.top) / rect.height - .5) * -5 + 'deg');
+  }
+  resetDriftWall(wall: HTMLElement) {
+    wall.style.removeProperty('--pointer-x');
+    wall.style.removeProperty('--pointer-y');
+  }
   readonly previewUnavailable = signal(false);
   readonly publicPosts = signal<PublicPost[]>([]);
   readonly publicPage = signal(0);
@@ -445,7 +467,7 @@ class App {
   private async loadPreview() {
     try {
       const posts = await this.request<PublicPost[]>('/public-posts');
-      this.publicPreview.set(posts.slice(0,6));
+      this.publicPreview.set(posts.slice(0,12));
     } catch { this.previewUnavailable.set(true); }
   }
   openPublicPosts(page = 0) { void this.task(() => this.loadPublicPosts(page)); }
