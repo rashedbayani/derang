@@ -36,7 +36,7 @@
     </nav>
   }
   <main class="app-content" id="main-content" tabindex="-1" [attr.aria-busy]="busy()">
-  @if (error()) { <div class="feedback error" role="alert">{{ error() }}</div> }
+  @if (error() && !focusedPost()) { <div class="feedback error" role="alert">{{ error() }}</div> }
   @if (notice()) { <div class="feedback success" role="status"><svg class="icon" aria-hidden="true"><use href="#icon-check"></use></svg>{{ notice() }}</div> }
 
   @if (view() === 'welcome') {
@@ -89,10 +89,10 @@
                       <div class="drift-track">
                         @for (copy of [0, 1]; track copy) {
                           @for (post of column; track $index) {
-                            <article class="drift-card">
+                            <button type="button" class="drift-card post-card-trigger" tabindex="-1" (click)="openPost(post)">
                               <span class="quote-mark">“</span>
-                              <p dir="auto">{{ post.body }}</p>
-                            </article>
+                              <span class="post-card-body" dir="auto">{{ post.body }}</span>
+                            </button>
                           }
                         }
                       </div>
@@ -103,10 +103,10 @@
             }
             <div class="public-post-grid drift-readable" [class.has-drift]="driftColumns().length > 0">
               @for (post of posts; track post.id) {
-                <article class="drift-card">
+                <button type="button" class="drift-card post-card-trigger" (click)="openPost(post)">
                   <span class="quote-mark" aria-hidden="true">“</span>
-                  <p dir="auto">{{ post.body }}</p>
-                </article>
+                  <span class="post-card-body" dir="auto">{{ post.body }}</span>
+                </button>
               }
             </div>
           </div>
@@ -164,7 +164,7 @@
     } @else {
       <div class="public-post-grid" aria-label="نوشته‌های منتشرشده">
         @for (post of publicPosts(); track post.id) {
-          <article class="drift-card"><span class="quote-mark" aria-hidden="true">“</span><p dir="auto">{{ post.body }}</p></article>
+          <button type="button" class="drift-card post-card-trigger" (click)="openPost(post)"><span class="quote-mark" aria-hidden="true">“</span><span class="post-card-body" dir="auto">{{ post.body }}</span></button>
         } @empty {
           @if (!error()) { <p class="empty-state">هنوز نوشته‌ای اینجا نیست.</p> }
         }
@@ -602,3 +602,50 @@
   </main>
 </div>
 <footer class="container footer">درنگ · بازخورد دوستانه</footer>
+<dialog #postDialog class="post-dialog" aria-labelledby="post-dialog-title" (close)="clearFocusedPost()">
+  <div class="section-title">
+    <h2 id="post-dialog-title">فقط من اینجوری‌ام؟</h2>
+    <button type="button" class="quiet" autofocus (click)="closePost()">بستن</button>
+  </div>
+  @if (focusedPost(); as post) {
+    <p class="habit-body" dir="auto">{{ post.body }}</p>
+    @if (error(); as message) { <p class="feedback error" role="alert">{{ message }}</p> }
+    @if (postNotice(); as message) { <p role="status">{{ message }}</p> }
+    @if (!inAccount) {
+      <p class="muted">برای رأی دادن وارد حسابت شو.</p>
+      <button type="button" class="primary" [disabled]="busy() || googleEnabled() !== true" (click)="signInForPost(post)">ورود با گوگل</button>
+    } @else if (focusedHabit(); as habit) {
+      @if (habit.mine) {
+        <p class="muted">این نوشته مال خودته. می‌تونی نتیجهٔ رأی بقیه رو ببینی، ولی به نوشتهٔ خودت نمی‌تونی رأی بدی.</p>
+      }
+      @if (habit.results; as results) {
+        @let total = reactionTotal(results);
+        <div class="habit-results">
+          <p class="muted">{{ format.format(total) }} واکنش</p>
+          @for (option of habitOptions; track option.id) {
+            <div class="habit-result">
+              <div class="result-heading">
+                <span>{{ option.label }} @if (habit.reaction === option.id) { <small> · رأی تو</small> }</span>
+                <strong>{{ formatPercent.format(results[option.id] / total) }}</strong>
+              </div>
+              <meter [attr.aria-label]="option.label" min="0" [max]="total" [value]="results[option.id]"></meter>
+            </div>
+          }
+        </div>
+      } @else if (habit.mine || habit.reaction) {
+        <p class="muted">نتیجه با حداقل سه واکنش نمایش داده می‌شه.</p>
+      } @else {
+        <div class="habit-reactions">
+          @for (option of habitOptions; track option.id) {
+            <button type="button" class="quiet" [disabled]="busy()" (click)="voteOnFocusedPost(habit,option.id)">{{ option.label }}</button>
+          }
+        </div>
+        <p class="muted">یک گزینه رو انتخاب کن تا نتیجه برات باز بشه.</p>
+      }
+    } @else if (busy()) {
+      <p class="muted" role="status">داریم وضعیت رأی رو می‌گیریم…</p>
+    } @else {
+      <button type="button" class="quiet" (click)="openPost(post)">دوباره تلاش کن</button>
+    }
+  }
+</dialog>

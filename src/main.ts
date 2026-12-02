@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, computed, signal, provideZonelessChangeDetection } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, ElementRef, signal, viewChild, provideZonelessChangeDetection } from '@angular/core';
 import { bootstrapApplication } from '@angular/platform-browser';
 import { MagnetLines } from './magnet-lines';
 
@@ -40,6 +40,10 @@ class App {
 
   readonly view = signal<View>('welcome');
   readonly publicPreview = signal<PublicPost[] | null>(null);
+  private readonly postDialog = viewChild.required<ElementRef<HTMLDialogElement>>('postDialog');
+  readonly focusedPost = signal<PublicPost | null>(null);
+  readonly focusedHabit = signal<HabitPost | null>(null);
+  readonly postNotice = signal('');
   readonly wallPaused = signal(false);
   readonly driftColumns = computed(() => {
     const posts = this.publicPreview() ?? [];
@@ -148,7 +152,7 @@ class App {
       history.replaceState(null, '', location.pathname);
       this.view.set('register');
       void this.task(async () => {
-        const state: {mode:'register' | 'recover' | 'link' | 'account'; name:string; groupKey:string; verifier:string} = JSON.parse(saved);
+        const state: {mode:'register' | 'recover' | 'link' | 'account'; name:string; groupKey:string; verifier:string; post?:PublicPost; postsPage?:number} = JSON.parse(saved);
         if (state.mode !== 'account') this.identityMode.set(state.mode);
         else this.view.set('welcome');
         this.invitedGroup = state.groupKey;
@@ -158,6 +162,11 @@ class App {
           this.accountToken = accessToken;
           sessionStorage.setItem('derang-account-token',accessToken);
           this.show('welcome');
+          if (state.post) {
+            if (state.postsPage !== undefined) await this.loadPublicPosts(state.postsPage);
+            this.presentPost(state.post);
+            await this.refreshFocusedHabit(state.post.id);
+          }
         } else {
           await this.finishIdentityFlow({mode:state.mode,name:state.name,groupKey:state.groupKey},accessToken);
         }
@@ -247,6 +256,11 @@ class App {
       body: body === undefined ? undefined : JSON.stringify(body),
     });
     if (response.status === 401 && ['/account','/habits'].includes(path)) this.signOutAccount();
+    else if (response.status === 401 && path === '/habits' && this.focusedPost()) {
+      this.accountToken = '';
+      sessionStorage.removeItem('derang-account-token');
+      this.focusedHabit.set(null);
+    }
     else if (response.status === 401 && this.view() !== 'register' && !path.startsWith('/access/')) this.clear();
     const result = await response.json().catch(() => null);
     if (!response.ok) throw new Error(result?.message ?? 'سرور در دسترس نیست.');
@@ -485,6 +499,52 @@ class App {
   private habitRequest<T>(action:string, fields:object = {}) {
     return this.request<T>('/habits',{...fields,action,googleToken:this.accountToken});
   }
+  openPost(post: PublicPost) {
+    if (this.busy()) return;
+    this.presentPost(post);
+    if (this.inAccount) void this.task(() => this.refreshFocusedHabit(post.id));
+  }
+  private presentPost(post: PublicPost) {
+    this.error.set('');
+    this.postNotice.set('');
+    this.focusedHabit.set(null);
+    this.focusedPost.set(post);
+    const dialog = this.postDialog().nativeElement;
+    if (!dialog.open) dialog.showModal();
+  }
+  closePost() {
+    this.postDialog().nativeElement.close();
+  }
+  clearFocusedPost() {
+    this.focusedPost.set(null);
+    this.focusedHabit.set(null);
+    this.postNotice.set('');
+    this.error.set('');
+  }
+  signInForPost(post: PublicPost) {
+    void this.task(() => this.launchGoogle('account', '', this.invitedGroup, post));
+  }
+  private async refreshFocusedHabit(id: string) {
+    for (let offset = 0; this.focusedPost()?.id === id; offset += 20) {
+      const {posts} = await this.habitRequest<HabitPage>('list', {listing: 'feed', offset});
+      if (this.focusedPost()?.id !== id) return;
+      const match = posts.find(post => post.id === id);
+      if (match) {
+        this.focusedHabit.set(match);
+        return;
+      }
+      if (posts.length <= 20) throw new Error('این نوشته دیگه در دسترس نیست.');
+    }
+  }
+  voteOnFocusedPost(post: HabitPost, reaction: Reaction) {
+    void this.task(async () => {
+      await this.habitRequest('vote', {id: post.id, reaction});
+      if (this.focusedPost()?.id !== post.id) return;
+      this.focusedHabit.set({...post, reaction});
+      this.postNotice.set('رأی‌ات ثبت شد.');
+      await this.refreshFocusedHabit(post.id);
+    });
+  }
   openHabits(tab:HabitTab = 'feed', page = 0) {
     void this.task(() => this.loadHabits(tab,page));
   }
@@ -578,11 +638,12 @@ class App {
     this.rememberGroup(id);
     this.setSession(result.token,role,result.groupKey);
   }
-  private async launchGoogle(mode: 'account' | 'register' | 'recover' | 'link', name: string, groupKey: string) {
+  private async launchGoogle(mode: 'account' | 'register' | 'recover' | 'link', name: string, groupKey: string, post?: PublicPost) {
       const verifier = this.randomHex(32);
       const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier)));
       const challenge = btoa(String.fromCharCode(...digest)).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
-      sessionStorage.setItem('derang-google-flow', JSON.stringify({mode,name,groupKey,verifier}));
+      sessionStorage.setItem('derang-google-flow', JSON.stringify({mode,name,groupKey,verifier,post,
+      postsPage:post && this.view() === 'posts' ? this.publicPage() : undefined}));
       const url = new URL('https://ztcqpybmrzdlhxdrldfc.supabase.co/auth/v1/authorize');
       url.search = new URLSearchParams({provider:'google',redirect_to:'https://rashedbayani.github.io/derang/',
         code_challenge:challenge,code_challenge_method:'s256'}).toString();

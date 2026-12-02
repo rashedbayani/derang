@@ -332,7 +332,7 @@ blockquote{margin:var(--space-4) 0;padding-inline-start:var(--space-3);border-in
   transition:transform 360ms ease,opacity 360ms ease,border-color 360ms ease;
 }
 .drift-track .quote-mark {font-size:30px}
-.drift-track p {
+.drift-track .post-card-body {
   display:-webkit-box;
   -webkit-box-orient:vertical;
   -webkit-line-clamp:3;
@@ -372,7 +372,7 @@ blockquote{margin:var(--space-4) 0;padding-inline-start:var(--space-3);border-in
   transform:translateY(var(--drift-offset,0));
   transition:transform 240ms var(--ease-standard),border-color 240ms var(--ease-standard);
 }
-.drift-card p {margin-block-start:var(--space-2);white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.85}
+.drift-card :is(p,.post-card-body) {margin-block-start:var(--space-2);white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.85}
 .quote-mark {font-size:46px;color:var(--color-primary-strong);line-height:1;align-self:start}
 .public-post-grid .empty-state {grid-column:1/-1}
 @media (hover:hover) {
@@ -404,4 +404,38 @@ blockquote{margin:var(--space-4) 0;padding-inline-start:var(--space-3);border-in
     overflow:visible;
     clip-path:none;
   }
+}
+
+.post-card-trigger {width:100%;text-align:start;font:inherit;cursor:pointer}
+.post-card-trigger:focus-visible {outline:2px solid var(--color-primary-strong);outline-offset:3px}
+.posts-preview:not(.wall-paused) .drift-readable.has-drift:focus-within {
+  position:static;
+  width:auto;
+  height:auto;
+  overflow:visible;
+  clip-path:none;
+}
+.posts-preview:has(.drift-readable:focus-within) .drift-stage {display:none}
+.post-dialog {
+  box-sizing:border-box;
+  width:min(580px,calc(100% - 32px));
+  max-height:calc(100dvh - 32px);
+  padding:clamp(18px,4vw,36px);
+  overflow:auto;
+  color:var(--color-text-primary);
+  background:#13181B;
+  border:1px solid var(--color-divider);
+  border-radius:var(--radius-lg);
+}
+.post-dialog[open] {animation:post-zoom 220ms var(--ease-standard) both}
+.post-dialog::backdrop {background:#080b0cbd;backdrop-filter:blur(7px)}
+.post-dialog h2 {font-size:clamp(17px,4vw,24px)}
+.post-dialog .habit-body {font-size:clamp(18px,4vw,26px);margin-block-end:var(--space-5)}
+.post-dialog :is(.habit-reactions,.primary,.muted) {margin-block-start:var(--space-3)}
+@keyframes post-zoom {
+  from {opacity:0;transform:scale(.88)}
+  to {opacity:1;transform:scale(1)}
+}
+@media (prefers-reduced-motion:reduce) {
+  .post-dialog[open] {animation:none}
 }
