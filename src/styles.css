@@ -292,7 +292,6 @@ blockquote{margin:var(--space-4) 0;padding-inline-start:var(--space-3);border-in
 .drift-toggle {margin-block-end:var(--space-2);border:1px solid var(--color-divider)}
 .drift-toggle[aria-pressed="true"] {border-color:var(--color-primary-strong)}
 .drift-stage {
-  --tile-step:150px;
   position:relative;
   height:clamp(380px,52vw,580px);
   overflow:hidden;
@@ -317,30 +316,26 @@ blockquote{margin:var(--space-4) 0;padding-inline-start:var(--space-3);border-in
 }
 .drift-column:nth-child(even) .drift-track {animation-direction:reverse}
 .drift-track {
-  display:grid;
-  grid-auto-rows:var(--tile-step);
   transform-style:preserve-3d;
   animation:drift-loop calc(var(--cycle) * 3.6s + var(--column) * 1.8s) calc(var(--column) * -4.7s) linear infinite;
 }
+.drift-cycle {
+  display:grid;
+  gap:18px;
+  padding-block-end:18px;
+  transform-style:preserve-3d;
+}
 .drift-track .drift-card {
-  min-block-size:0;
-  margin-block-end:18px;
+  min-block-size:132px;
   padding:12px 16px;
-  overflow:hidden;
   transform:translateZ(0);
   opacity:.72;
   transition:transform 360ms ease,opacity 360ms ease,border-color 360ms ease;
 }
 .drift-track .quote-mark {font-size:30px}
-.drift-track .post-card-body {
-  display:-webkit-box;
-  -webkit-box-orient:vertical;
-  -webkit-line-clamp:3;
-  overflow:hidden;
-  font-size:14px;
-}
+.drift-track .post-card-body {font-size:14px}
 @keyframes drift-loop {
-  to {transform:translateY(calc(-1 * var(--cycle) * var(--tile-step)))}
+  to {transform:translateY(-50%)}
 }
 @media (hover:hover) {
   .drift-column:hover .drift-track {animation-play-state:paused}

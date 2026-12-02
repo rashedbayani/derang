@@ -88,12 +88,14 @@
                     <div class="drift-column" [style.--column]="index" [style.--cycle]="column.length">
                       <div class="drift-track">
                         @for (copy of [0, 1]; track copy) {
-                          @for (post of column; track $index) {
-                            <button type="button" class="drift-card post-card-trigger" tabindex="-1" (click)="openPost(post)">
-                              <span class="quote-mark">“</span>
-                              <span class="post-card-body" dir="auto">{{ post.body }}</span>
-                            </button>
-                          }
+                          <div class="drift-cycle">
+                            @for (post of column; track $index) {
+                              <button type="button" class="drift-card post-card-trigger" tabindex="-1" (click)="openPost(post)">
+                                <span class="quote-mark">“</span>
+                                <span class="post-card-body" dir="auto">{{ post.body }}</span>
+                              </button>
+                            }
+                          </div>
                         }
                       </div>
                     </div>
@@ -247,7 +249,8 @@
         <h2>از عادتت بگو</h2>
         <form (submit)="publishHabit($event)">
           <label for="habit-body">چی کار می‌کنی که فکر می‌کنی فقط خودت اینجوری‌ای؟</label>
-          <textarea id="habit-body" name="body" required maxlength="280" aria-describedby="habit-privacy"></textarea>
+          <textarea id="habit-body" name="body" required maxlength="200" aria-describedby="habit-length habit-privacy"></textarea>
+          <p class="muted" id="habit-length">حداکثر ۲۰۰ نویسه</p>
           <p class="muted" id="habit-privacy">اسم یا جزئیاتی که هویتت رو مشخص می‌کنه ننویس. نوشته بعد از تأیید مدیر، بدون نام برای همه قابل دیدنه.</p>
           <button class="secondary" [disabled]="busy()">ارسال برای بررسی</button>
         </form>
