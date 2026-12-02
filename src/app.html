@@ -291,7 +291,7 @@
               </div>
             } @else if (post.status === 'approved') {
               @if (post.mine || post.reaction) {
-                <p class="muted">نتیجه با حداقل سه واکنش نمایش داده می‌شه.</p>
+                <p class="muted">هنوز واکنشی ثبت نشده. نتیجه بعد از اولین رأی نمایش داده می‌شه.</p>
               } @else {
                 <div class="habit-reactions">
                   @for (option of habitOptions; track option.id) {
@@ -633,7 +633,7 @@
           }
         </div>
       } @else if (habit.mine || habit.reaction) {
-        <p class="muted">نتیجه با حداقل سه واکنش نمایش داده می‌شه.</p>
+        <p class="muted">هنوز واکنشی ثبت نشده. نتیجه بعد از اولین رأی نمایش داده می‌شه.</p>
       } @else {
         <div class="habit-reactions">
           @for (option of habitOptions; track option.id) {
