@@ -49,11 +49,22 @@ class App {
     const posts = this.publicPreview() ?? [];
     if (!posts.length) return [];
     const count = Math.min(5, Math.max(3, posts.length));
+    const shuffle = (items: readonly PublicPost[]) => {
+      const shuffled = [...items];
+      for (let index = shuffled.length - 1; index > 0; index--) {
+        const other = Math.floor(Math.random() * (index + 1));
+        [shuffled[index], shuffled[other]] = [shuffled[other], shuffled[index]];
+      }
+      return shuffled;
+    };
+
+    const starters = shuffle(posts);
     return Array.from({length: count}, (_, column) => {
-      const matches = posts.filter((_, index) => index % count === column);
-      const tiles = matches.length ? matches : [posts[column % posts.length]];
-      return Array.from({length: Math.ceil(6 / tiles.length) * tiles.length}, (_, index) =>
-        tiles[index % tiles.length]);
+      const first = starters[column % starters.length];
+      const cycle = [first, ...shuffle(posts.filter(post => post.id !== first.id))];
+      // Repeat full cycles so short columns still cover the animated viewport.
+      return Array.from({length: Math.ceil(6 / cycle.length) * cycle.length}, (_, index) =>
+        cycle[index % cycle.length]);
     });
   });
   moveDriftWall(event: PointerEvent, wall: HTMLElement) {
