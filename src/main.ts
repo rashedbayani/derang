@@ -126,17 +126,17 @@ class App {
         if (state.mode === 'account') {
           this.accountToken = accessToken;
           sessionStorage.setItem('derang-account-token',accessToken);
-          await this.openDashboard();
+          this.show('welcome');
         } else {
           await this.finishIdentityFlow({mode:state.mode,name:state.name,groupKey:state.groupKey},accessToken);
         }
       });
       return;
     }
-    this.navigateFromHash(location.hash, true);
+    this.navigateFromHash(location.hash);
   }
 
-  private navigateFromHash(hash: string, initial = false) {
+  private navigateFromHash(hash: string) {
     if (this.busy()) {
       this.pendingRoute = hash;
       return;
@@ -146,7 +146,7 @@ class App {
       this.restoringRoute = true;
       this.renderedHash = hash;
       try {
-        await this.loadRoute(route, initial);
+        await this.loadRoute(route);
       } catch (error) {
         if (this.inAccount && this.dashboard()) this.show('dashboard');
         else if (this.token) this.show('entry');
@@ -158,15 +158,11 @@ class App {
     });
   }
 
-  private async loadRoute(route: Route, initial: boolean) {
+  private async loadRoute(route: Route) {
     if (route.view === 'welcome' || route.view === 'dashboard') this.invitedGroup = route.invite ?? '';
     switch (route.view) {
       case 'welcome':
-        if (this.inAccount && (initial || route.invite)) await this.openDashboard();
-        else if (initial && this.token && !route.invite) {
-          if (sessionStorage.getItem('derang-group-role') === 'owner') await this.openManage();
-          else await this.openGroup();
-        } else this.show('welcome');
+        this.show('welcome');
         return;
       case 'entry':
       case 'owner-login':
@@ -432,6 +428,7 @@ class App {
     }
     void this.task(() => this.launchGoogle(mode,name,groupKey));
   }
+  dashboardLink() { return routeHash({view:'dashboard',invite:this.invitedGroup}); }
   signInGoogle() { void this.task(() => this.launchGoogle('account','',this.invitedGroup)); }
   private account<T>(action: string, fields: object = {}) {
     return this.request<T>('/account',{...fields,action,googleToken:this.accountToken});

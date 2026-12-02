@@ -1,13 +1,18 @@
-<svg aria-hidden="true" width="0" height="0" style="position:absolute"><defs><symbol id="icon-back" viewBox="0 0 24 24"><path d="M13 4l8 8-8 8v-5H3V9h10V4Z"/></symbol><symbol id="icon-home" viewBox="0 0 24 24"><path d="m12 2 10 8-2 2-2-2v10h-5v-6h-2v6H6V10l-2 2-2-2L12 2Z"/></symbol><symbol id="icon-plus" viewBox="0 0 24 24"><path d="M10 3h4v7h7v4h-7v7h-4v-7H3v-4h7V3Z"/></symbol><symbol id="icon-join" viewBox="0 0 24 24"><path d="M13 3h8v18h-8v-3h5V6h-5V3ZM3 10h8V6l6 6-6 6v-4H3v-4Z"/></symbol><symbol id="icon-check" viewBox="0 0 24 24"><path d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20Zm-1 15-4-4 2-2 2 2 4-5 2 2-6 7Z"/></symbol></defs></svg>
+<svg aria-hidden="true" width="0" height="0" style="position:absolute"><defs><symbol id="icon-back" viewBox="0 0 24 24"><path d="M13 4l8 8-8 8v-5H3V9h10V4Z"/></symbol><symbol id="icon-home" viewBox="0 0 24 24"><path d="m12 2 10 8-2 2-2-2v10h-5v-6h-2v6H6V10l-2 2-2-2L12 2Z"/></symbol><symbol id="icon-plus" viewBox="0 0 24 24"><path d="M10 3h4v7h7v4h-7v7h-4v-7H3v-4h7V3Z"/></symbol><symbol id="icon-join" viewBox="0 0 24 24"><path d="M13 3h8v18h-8v-3h5V6h-5V3ZM3 10h8V6l6 6-6 6v-4H3v-4Z"/></symbol><symbol id="icon-check" viewBox="0 0 24 24"><path d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20Zm-1 15-4-4 2-2 2 2 4-5 2 2-6 7Z"/></symbol><symbol id="icon-chat" viewBox="0 0 24 24"><path d="M4 4h16a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H10l-6 4v-4a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2Zm3 6v2h10v-2Z"/></symbol><symbol id="icon-heart" viewBox="0 0 24 24"><path d="M12 21 3.8 13A5.4 5.4 0 0 1 12 6a5.4 5.4 0 0 1 8.2 7L12 21Z"/></symbol><symbol id="icon-people" viewBox="0 0 24 24"><path d="M9 10a3 3 0 1 0 0-6 3 3 0 0 0 0 6Zm7-1a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5ZM2 19v-2a6 6 0 0 1 6-6h2a6 6 0 0 1 6 6v2H2Zm16 0v-2c0-2-.7-3.8-2-5h1a5 5 0 0 1 5 5v2h-4Z"/></symbol><symbol id="icon-chart" viewBox="0 0 24 24"><path d="M4 3h2v15h15v2H4V3Zm4 8h3v5H8v-5Zm5-5h3v10h-3V6Zm5 3h3v7h-3V9Z"/></symbol></defs></svg>
 <a class="skip-link" href="#main-content" (click)="$event.preventDefault(); focusMain()">پرش به محتوای اصلی</a>
 <header class="site-header">
   <div class="container header-inner">
-    <div class="brand"><span class="brand-mark" aria-hidden="true"></span>درنگ</div>
+    <a class="brand" href="./" aria-label="صفحهٔ اصلی درنگ"><span class="brand-mark" aria-hidden="true"></span>درنگ</a>
     @switch (view()) {
-      @case ('welcome') { <button class="quiet" [disabled]="busy()" (click)="openPublicPosts()">نوشته‌ها</button> }
+      @case ('welcome') {
+        <div class="header-actions">
+          <button class="quiet" [disabled]="busy()" (click)="openPublicPosts()">نوشته‌ها</button>
+          @if (inAccount) { <a class="quiet dashboard-link" [href]="dashboardLink()">درنگ من</a> }
+        </div>
+      }
       @case ('posts') { <button class="quiet" [disabled]="busy()" (click)="show('welcome')">صفحهٔ اصلی</button> }
       @case ('dashboard') { <button class="quiet" [disabled]="busy()" (click)="signOutAccount()">خروج</button> }
-      @case ('entry') { <button class="quiet" [disabled]="busy()" (click)="inAccount ? refreshDashboard() : show('welcome')">{{ inAccount ? 'میز کار من' : 'صفحهٔ اصلی' }}</button> }
+      @case ('entry') { <button class="quiet" [disabled]="busy()" (click)="inAccount ? refreshDashboard() : show('welcome')">{{ inAccount ? 'درنگ من' : 'صفحهٔ اصلی' }}</button> }
       @case ('owner-login') { <button class="quiet" [disabled]="busy()" (click)="show('entry')"><svg class="icon" aria-hidden="true"><use href="#icon-back"></use></svg>بازگشت به ورود با کلید</button> }
       @case ('register') { <button class="quiet" [disabled]="busy()" (click)="leaveRegistration()"><svg class="icon" aria-hidden="true"><use href="#icon-back"></use></svg>بازگشت</button> }
       @case ('create') { <button class="quiet" [disabled]="busy()" (click)="backToDashboard()"><svg class="icon" aria-hidden="true"><use href="#icon-back"></use></svg>بازگشت به میز کار</button> }
@@ -35,20 +40,36 @@
   @if (notice()) { <div class="feedback success" role="status"><svg class="icon" aria-hidden="true"><use href="#icon-check"></use></svg>{{ notice() }}</div> }
 
   @if (view() === 'welcome') {
+    <div class="home-page">
+    <derang-magnet-lines class="home-field" aria-hidden="true"/>
     <section class="landing-hero">
-      <derang-magnet-lines class="hero-field" aria-hidden="true"/>
       <div class="hero-content">
         <h1>{{ invitedGroup ? 'به یک جمع دعوت شدی.' : 'خودت رو از نگاه دوستات ببین.' }}</h1>
-        <p>{{ invitedGroup ? 'با گوگل وارد شو تا درخواست عضویت بدی.' : 'بازخورد ناشناس، بین دوست‌ها.' }}</p>
+        <p>{{ invitedGroup ? (inAccount ? 'در «درنگ من» درخواست عضویت بده.' : 'با گوگل وارد شو تا درخواست عضویت بدی.') : 'بازخورد ناشناس، بین دوست‌ها.' }}</p>
         <div class="actions">
           @if (inAccount) {
-            <button class="primary" [disabled]="busy()" (click)="refreshDashboard()">میز کار من</button>
+            <a class="primary" [href]="dashboardLink()">درنگ من <span aria-hidden="true">←</span></a>
           } @else {
             <button class="primary" [disabled]="busy() || googleEnabled() !== true" (click)="signInGoogle()">ورود با گوگل</button>
+            <button class="quiet" [disabled]="busy()" (click)="show('entry')">ورود با کلید</button>
           }
-          <button class="quiet" [disabled]="busy()" (click)="show('entry')">ورود با کلید</button>
         </div>
         @if (configured() === false) { <p class="feedback">اتصال سرور هنوز تنظیم نشده است.</p> }
+      </div>
+      <div class="hero-orbits" aria-hidden="true">
+        <div class="orbit-center"><span class="brand-mark"></span></div>
+        <div class="orbit orbit-inner">
+          <span class="orbit-node" style="--angle:28deg"><svg class="icon"><use href="#icon-check"></use></svg></span>
+          <span class="orbit-node" style="--angle:152deg"><svg class="icon"><use href="#icon-chat"></use></svg></span>
+          <span class="orbit-node" style="--angle:266deg"><svg class="icon"><use href="#icon-heart"></use></svg></span>
+        </div>
+        <div class="orbit orbit-outer">
+          <span class="orbit-node" style="--angle:5deg"><svg class="icon"><use href="#icon-chart"></use></svg></span>
+          <span class="orbit-node" style="--angle:84deg"><svg class="icon"><use href="#icon-heart"></use></svg></span>
+          <span class="orbit-node" style="--angle:158deg"><svg class="icon"><use href="#icon-people"></use></svg></span>
+          <span class="orbit-node" style="--angle:233deg"><svg class="icon"><use href="#icon-chat"></use></svg></span>
+          <span class="orbit-node" style="--angle:304deg"><svg class="icon"><use href="#icon-check"></use></svg></span>
+        </div>
       </div>
     </section>
 
@@ -78,6 +99,32 @@
         <p class="muted" role="status">داریم نوشته‌ها رو آماده می‌کنیم…</p>
       }
     </section>
+    <section class="home-guides" aria-labelledby="guides-title">
+      <div class="section-title"><h2 id="guides-title">درنگ چطور کار می‌کنه؟</h2></div>
+      <div class="guide-grid">
+        <article class="guide-card">
+          <svg class="icon" aria-hidden="true"><use href="#icon-people"></use></svg>
+          <h3>جمع خودت رو بساز</h3>
+          <p>در «درنگ من» یه گروه بساز و لینک دعوت رو برای دوست‌هات بفرست. اگه دعوت شدی، می‌تونی با کلید گروه درخواست عضویت بدی.</p>
+        </article>
+        <article class="guide-card">
+          <svg class="icon" aria-hidden="true"><use href="#icon-chat"></use></svg>
+          <h3>ناشناس بازخورد بده</h3>
+          <p>از داخل گروه یکی از دوست‌هات رو انتخاب کن و از تجربهٔ خودت بگو. هر سؤالی رو که نمی‌تونی جواب بدی، رد کن.</p>
+        </article>
+        <article class="guide-card">
+          <svg class="icon" aria-hidden="true"><use href="#icon-chart"></use></svg>
+          <h3>گزارش خودت رو ببین</h3>
+          <p>بعد از پایان دوره، گزارش خصوصی‌ات رو از همون گروه باز کن. امتیاز هر سؤال با حداقل سه پاسخ معتبر نمایش داده می‌شه.</p>
+        </article>
+        <article class="guide-card">
+          <svg class="icon" aria-hidden="true"><use href="#icon-heart"></use></svg>
+          <h3>ببین کی شبیه تو فکر می‌کنه</h3>
+          <p>یه عادتت رو در «فقط من اینجوری‌ام؟» بنویس. نوشته بعد از تأیید بدون نام منتشر می‌شه. برای دیدن نتیجهٔ نوشتهٔ بقیه اول رأی بده.</p>
+        </article>
+      </div>
+    </section>
+    </div>
   }
 
   @if (view() === 'posts') {
@@ -116,7 +163,7 @@
       <div class="bento dashboard-bento">
       <section class="panel feature-card dashboard-feature bento-main">
         <div>
-        <h1>{{ page.name ? 'سلام ' + page.name : 'میز کار من' }}</h1>
+        <h1>{{ page.name ? 'سلام ' + page.name : 'درنگ من' }}</h1>
         <div class="actions">
           <button class="primary" [disabled]="busy()" (click)="openCreate()"><svg class="icon" aria-hidden="true"><use href="#icon-plus"></use></svg>ساخت گروه تازه</button>
           <button class="quiet" [disabled]="busy()" (click)="refreshDashboard()">به‌روزرسانی گروه‌ها</button>
