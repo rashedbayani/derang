@@ -229,18 +229,17 @@ blockquote{margin:var(--space-4) 0;padding-inline-start:var(--space-3);border-in
 .hero-content .actions {margin-block-start:var(--space-6)}
 .hero-content .quiet,.section-title .quiet {border:1px solid var(--color-divider)}
 .hero-orbits {
-  --orbit-step:clamp(54px,8.2vw,100px);
-  --portrait-size:clamp(38px,5.25vw,64px);
+  container-type:inline-size;
   position:relative;
   inline-size:100%;
   block-size:clamp(370px,48vw,595px);
   overflow:hidden;
   direction:ltr;
   pointer-events:none;
-  mask-image:radial-gradient(ellipse at center,#000 40%,transparent 77%);
 }
 .orbit {
-  --radius:calc(var(--orbit-step) * (1.2 + var(--ring)));
+  --radius:calc(min(13cqi,67px) * (1.2 + var(--ring)));
+  --portrait-size:clamp(30px,12cqi,60px);
   --period:calc(42s + var(--ring) * 11s);
   position:absolute;
   inset-block-start:50%;
@@ -262,7 +261,7 @@ blockquote{margin:var(--space-4) 0;padding-inline-start:var(--space-3);border-in
   transform:rotate(var(--angle)) translateX(var(--radius)) rotate(calc(-1 * var(--angle)));
   inline-size:var(--portrait-size);
   aspect-ratio:1;
-  filter:blur(calc(var(--ring) * 1.65px));
+  filter:blur(calc(var(--ring) * .7px));
 }
 .orbit-node img {
   display:block;
@@ -383,7 +382,7 @@ blockquote{margin:var(--space-4) 0;padding-inline-start:var(--space-3);border-in
     min-block-size:auto;
     padding-block:var(--space-6) var(--space-4);
   }
-  .hero-orbits {block-size:clamp(260px,70vw,400px)}
+  .hero-orbits {block-size:clamp(300px,92vw,450px)}
 }
 @media(max-width:540px) {
   .guide-grid{grid-template-columns:minmax(0,1fr)}

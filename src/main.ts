@@ -30,13 +30,44 @@ type ManagedGroup = Group & { members: (Pick<Friend, 'id' | 'name'> & {approved:
 })
 class App {
   readonly heroPortraitRings = [
-    [1, 2, 4, 5, 3, 6],
-    [7, 9, 2, 11, 6, 4, 5, 8],
-    [10, 4, 1, 12, 9, 5, 2, 6, 11, 3],
-    [11, 3, 7, 6, 8, 2, 10, 1, 4, 12, 5, 9],
-    [2, 8, 12, 7, 6, 10, 3, 11, 5, 1, 9, 4],
-  ].map(ring => ring.map(id => 'portraits/' + String(id).padStart(2, '0') + '.webp'));
+    [1, 2, 4, 5],
+    [7, 9, 3, 11, 6, 8],
+    [10, 4, 1, 12, 9, 5, 2, 11],
+  ];
+  readonly heroFaces = signal<Record<number, string>>({});
+  private heroFacesRequested = false;
 
+  private loadHeroFaces() {
+    this.heroFacesRequested = true;
+    const available = Array.from({length: 59}, (_, index) => index + 1);
+    const ids = new Set(this.heroPortraitRings.flat());
+    for (const id of ids) {
+      const index = Math.floor(Math.random() * available.length);
+      const [face] = available.splice(index, 1);
+      void this.loadHeroFace(id, face);
+    }
+  }
+
+  private async loadHeroFace(id: number, face: number) {
+    let source: string | undefined;
+    try {
+      const response = await fetch(`https://narkis.ai/api/avatar?img=${face}&size=160&format=webp`, {
+        credentials: 'omit',
+        referrerPolicy: 'no-referrer',
+        signal: AbortSignal.timeout(6000),
+      });
+      if (!response.ok || !response.headers.get('content-type')?.startsWith('image/')) return;
+      source = URL.createObjectURL(await response.blob());
+      const image = new Image();
+      image.src = source;
+      await image.decode();
+      const portrait = source;
+      this.heroFaces.update(faces => ({...faces, [id]: portrait}));
+    } catch {
+      if (source) URL.revokeObjectURL(source);
+      // The bundled portrait stays visible when the provider is unavailable.
+    }
+  }
 
   readonly view = signal<View>('welcome');
   readonly publicPreview = signal<PublicPost[] | null>(null);
@@ -299,6 +330,7 @@ class App {
     const changed = this.view() !== view;
     this.view.set(view);
     if (changed) window.scrollTo(0,0);
+    if (view === 'welcome' && !this.heroFacesRequested) this.loadHeroFaces();
     if (view === 'welcome' && this.publicPreview() === null && !this.previewUnavailable()) void this.loadPreview();
     if (this.pendingRoute !== null) return;
     const hash = routeHash({view,groupId:this.currentGroupId,reviewId:this.target,invite:this.invitedGroup,mode:this.identityMode(),page:this.publicPage()});

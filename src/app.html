@@ -61,7 +61,7 @@
           <div class="orbit" [style.--ring]="ringIndex" [class.orbit-reverse]="ringIndex % 2 !== 0">
             @for (portrait of ring; track $index; let position = $index) {
               <div class="orbit-node" [style.--angle]="(360 * position / ring.length + 18 * ringIndex - 90) + 'deg'">
-                <img [src]="portrait" width="160" height="160" alt="" decoding="async">
+                <img [src]="heroFaces()[portrait] ?? ('portraits/' + (portrait < 10 ? '0' : '') + portrait + '.webp')" width="160" height="160" alt="" decoding="async">
               </div>
             }
           </div>
